@@ -1,6 +1,6 @@
 {
   "schema": "catalog.v1",
-  "updated_at": "2026-11-30T06:04:06.684Z",
+  "updated_at": "2026-11-30T06:29:49.891Z",
   "repo": {
     "name": "Roadline",
     "description": "Roadline for Spotify Car Thing",
@@ -21,16 +21,16 @@
       "source": "https://github.com/alueth1/roadline-catalog",
       "versions": [
         {
-          "version": "0.1.0",
-          "released_at": "2026-11-30T06:04:06.684Z",
+          "version": "0.2.0",
+          "released_at": "2026-11-30T06:29:49.891Z",
           "download": {
-            "url": "https://alueth1.github.io/roadline-catalog/roadline-0.1.0.zip",
-            "size": 33407,
-            "sha256": "00d76dffaa79775d2c059b9f674c1991f9494ead0731c40966c2c1fe2275f24a"
+            "url": "https://alueth1.github.io/roadline-catalog/roadline-0.2.0.zip",
+            "size": 32824,
+            "sha256": "4ff5db51bec9246f9b440406cf1c2f037fa9d85b02cd471e5604cf52eb8b3ba7"
           },
           "permissions": [],
           "min_libbridgething_version": "0.17.0",
-          "changelog": "Initial release with Now Playing, library browsing, search, queue, presets, and Driving Mode."
+          "changelog": "- Simplified Now Playing with larger track text, artwork, and icon controls. Presets are available from the hardware buttons and Settings.\n- Open saved Spotify playlists directly and browse Liked Songs, albums, artists, and podcasts. Open a collection to play an individual track in context.\n- Send dial turns through BridgeThing's relative volume controls even when Spotify does not report a volume percentage."
         }
       ]
     }

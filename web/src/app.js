@@ -4,9 +4,8 @@ import {
 } from './model.js';
 import { connectInputs } from './input.js';
 import { connectPhoneUI } from './phone.js';
-import { createNavigation } from './navigation.js';
-import { createMapsView } from './maps-view.js';
-import { PARKING, TRIP_STATUS, parseParking } from './trip-sync.js';
+import { createParkingView } from './parking-view.js';
+import { PARKING, parseParking } from './parking.js';
 import {
   brightnessView, header, listView, playbackView, playlistsView, presetChoices, presetPickerView, presetsView, settingsView,
 } from './view.js';
@@ -59,7 +58,7 @@ function artworkTint(img) {
   return color.map(value => Math.round(clamp(value * strength, 12, 213))).join(' ');
 }
 
-export function startApp(backend, { startingPresets, maps, tripSync } = {}) {
+export function startApp(backend, { startingPresets, parkingService } = {}) {
   const app = document.getElementById('app');
   app.innerHTML = `<div class="screen">
     <header class="screen-header"></header>
@@ -77,15 +76,13 @@ export function startApp(backend, { startingPresets, maps, tripSync } = {}) {
   const voiceStatus = screen.querySelector('.voice-status');
   const clock = screen.querySelector('.clock');
   const phoneUI = connectPhoneUI(screen, backend.phone);
-  const navigation = maps && createNavigation(maps);
   let storage;
   let parking;
   try {
     storage = window.localStorage;
     parking = parseParking(storage.getItem(PARKING));
   } catch { /* Settings still work for this session. */ }
-  const mapsView = navigation && createMapsView(navigation, parking, saveParking);
-  let phoneTrip;
+  const parkingView = parkingService && createParkingView(parking, parkingService.locate, saveParking);
   let parkingWrites = Promise.resolve();
   let prefs = readPreferences(storage, startingPresets);
   let prefRevision = 0;
@@ -118,8 +115,8 @@ export function startApp(backend, { startingPresets, maps, tripSync } = {}) {
       savedLocally = true;
     } catch { /* The BridgeThing document can save it independently. */ }
     if (savedLocally) parking = spot;
-    if (!tripSync) return Promise.resolve(savedLocally ? 'saved' : 'failed');
-    const write = parkingWrites.then(() => tripSync.set(PARKING, spot));
+    if (!parkingService.save) return Promise.resolve(savedLocally ? 'saved' : 'failed');
+    const write = parkingWrites.then(() => parkingService.save(spot));
     parkingWrites = write.catch(() => {});
     return write.then(() => {
       if (!parking || spot.savedAt >= parking.savedAt) parking = spot;
@@ -326,7 +323,7 @@ export function startApp(backend, { startingPresets, maps, tripSync } = {}) {
     phoneUI.setMessagesEnabled(prefs.messages);
     screen.classList.toggle('reduce-motion', !prefs.motion || prefs.drive);
     screen.classList.toggle('now-screen', route.type === 'now');
-    const headerMarkup = header(route, prefs, Boolean(mapsView));
+    const headerMarkup = header(route, prefs, Boolean(parkingView));
     if (top.markup !== headerMarkup) {
       top.innerHTML = top.markup = headerMarkup;
     }
@@ -337,9 +334,11 @@ export function startApp(backend, { startingPresets, maps, tripSync } = {}) {
         displayArt();
         drawPosition();
         break;
-      case 'maps':
-        if (main.firstElementChild !== mapsView.element) main.replaceChildren(mapsView.element);
-        mapsView.redraw();
+      case 'parking':
+        if (main.firstElementChild !== parkingView.element) {
+          parkingView.open();
+          main.replaceChildren(parkingView.element);
+        }
         break;
       case 'library':
         main.innerHTML = playlistsView(route, state, prefs.playlistOrder);
@@ -386,7 +385,6 @@ export function startApp(backend, { startingPresets, maps, tripSync } = {}) {
     }
     stateKey = playbackKey(state, route.type);
     renderedRoute = route;
-    navigation?.setVisible(route.type === 'maps');
     updateClock();
   }
 
@@ -436,7 +434,7 @@ export function startApp(backend, { startingPresets, maps, tripSync } = {}) {
   }
 
   function go(type, extra) {
-    if ((type === 'maps' && !mapsView) || (prefs.drive && !['now', 'maps'].includes(type))) return;
+    if ((type === 'parking' && !parkingView) || (prefs.drive && !['now', 'parking'].includes(type))) return;
     if (type === 'now') routeHistory = [makeRoute('now')];
     else if (type !== view().type || extra) routeHistory = [...routeHistory.slice(-15), makeRoute(type, extra)];
     render();
@@ -446,9 +444,7 @@ export function startApp(backend, { startingPresets, maps, tripSync } = {}) {
 
   function back(physical = false) {
     const { type } = view();
-    if (type === 'maps' && mapsView.hideKeyboard()) return;
-    if (type === 'maps' && mapsView.closeParking()) return;
-    if (prefs.drive && type !== 'maps') return;
+    if (prefs.drive && type !== 'parking') return;
     if (type === 'queue') return go('now');
     if (physical && type === 'now') return go('library');
     if (physical && libraryViews.includes(type)) {
@@ -759,8 +755,6 @@ export function startApp(backend, { startingPresets, maps, tripSync } = {}) {
     }
   });
   window.addEventListener('pagehide', () => {
-    navigation?.setVisible(false);
-    navigation?.stop();
     if (voicePhase === 'listening' || voicePhase === 'starting') void backend.voice?.('cancel').catch(() => {});
   });
   backend.listen?.(event => {
@@ -773,41 +767,18 @@ export function startApp(backend, { startingPresets, maps, tripSync } = {}) {
     }
     if (event === route.type && ['queue', 'targets', 'liked'].includes(event) && !route.loading) void populate();
   });
-  if (tripSync && navigation) {
-    tripSync.onConnect(async () => {
-      try {
-        const stored = parseParking(await tripSync.get(PARKING));
-        if (stored && (!parking || stored.savedAt > parking.savedAt)) {
-          parking = stored;
-          mapsView.setParking(stored);
-        } else if (parking && (!stored || stored.savedAt < parking.savedAt)) {
-          parkingWrites = parkingWrites.then(() => tripSync.set(PARKING, parking)).catch(() => {});
-        }
-      } catch { /* The device keeps its most recent local spot. */ }
-    });
-    const receipt = (id, status, message) => void tripSync.set(TRIP_STATUS, { id, status, message }).catch(() => {});
-    navigation.subscribe(({ destination, status, error, gpsError }) => {
-      if (!phoneTrip) return;
-      const trip = phoneTrip;
-      const complete = ['navigating', 'arrived', 'failed'].includes(status);
-      if (destination === trip.place && (complete || status === 'waiting') && trip.status !== status) {
-        trip.status = status;
-        if (complete) phoneTrip = undefined;
-        const message = status === 'failed' ? error : status === 'waiting' ? gpsError || 'Waiting for precise iPhone location.' : 'Route on the Car Thing.';
-        receipt(trip.id, complete ? status : 'pending', message);
-      } else if (destination !== trip.place) {
-        phoneTrip = undefined;
-        receipt(trip.id, 'cancelled', 'Route cancelled on the Car Thing.');
+  parkingService?.onConnect?.(async () => {
+    const sync = parkingWrites.then(async () => {
+      const stored = await parkingService.load();
+      if (stored && (!parking || stored.savedAt > parking.savedAt)) {
+        parking = stored;
+        parkingView.setParking(stored);
+      } else if (parking && (!stored || stored.savedAt < parking.savedAt)) {
+        await parkingService.save(parking);
       }
     });
-    tripSync.onDestination(trip => {
-      mapsView.hideKeyboard();
-      mapsView.closeParking();
-      if (view().type !== 'maps') go('maps');
-      phoneTrip = trip;
-      void navigation.start(trip.place);
-    });
-  }
+    parkingWrites = sync.catch(() => {});
+  });
   backend.loadPreferences?.().then(value => {
     if (value && !prefRevision) {
       prefs = readPreferences({ getItem: () => value }, startingPresets);
@@ -820,7 +791,6 @@ export function startApp(backend, { startingPresets, maps, tripSync } = {}) {
   setInterval(() => {
     updateClock();
     phoneUI.drawDuration();
-    navigation?.tick();
   }, 1000);
   return { input };
 }

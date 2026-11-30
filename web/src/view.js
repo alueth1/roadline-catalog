@@ -22,12 +22,12 @@ export const presetChoices = [
   { kind: 'screen', name: 'Now Playing', page: 'now' },
 ];
 
-export function header(route, { drive, night }, showMaps = false) {
+export function header(route, { drive, night }, showParking = false) {
   const mode = action('Dark mode', 'moon', 'night', { selected: night });
   const settings = drive ? action('Exit Driving Mode', 'settings', 'drive')
     : action('Settings', 'settings', 'navigate', { value: 'settings', selected: route.type === 'settings' });
-  const maps = showMaps && route.type === 'now' ? action('Maps', 'maps', 'navigate', { value: 'maps', type: 'map-launch' }) : '';
-  return maps + mode + settings;
+  const parking = showParking && route.type === 'now' ? action('Parking', 'parking', 'navigate', { value: 'parking', type: 'park-launch' }) : '';
+  return parking + mode + settings;
 }
 
 export function playbackView(state, drive) {

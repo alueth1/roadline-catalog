@@ -20,20 +20,13 @@ npm install
 npm run build
 ```
 
-The build packages the device app and BridgeThing SDK in `dist/roadline-0.7.0.zip` and writes a SHA-256 checksum beside it. Spotify sign-in happens through the companion app. Roadline needs no Spotify developer credentials or environment file.
-
-## Maps
-
-1. Install Roadline 0.7.0 and open it on the Car Thing. On your iPhone, open BridgeThing and connect to your Car Thing.
-2. Create an API key in the [Stadia Maps dashboard](https://client.stadiamaps.com/). The free personal plan covers standard maps, place search, and driving directions. In BridgeThing, open the installed Roadline app's settings. Under **Map setup**, paste the key and tap **Save**. An existing key carries over.
-3. When BridgeThing asks for location access on the iPhone, allow it and leave **Precise Location** on. If you previously denied it, go to **Settings → Privacy & Security → Location Services → BridgeThing** on the iPhone.
-4. In Roadline's settings on the iPhone, under **Directions**, search for an address or place and tap the matching result. Roadline opens Maps on the Car Thing and displays the route after it gets a precise GPS fix. You can also start a trip from the map button on Now Playing.
-
-Roadline sends destination searches and route coordinates to Stadia Maps and uses the iPhone's internet connection. The default ETA uses standard driving estimates. Tap Back to return to music during a trip. The map icon brings you back to the route, and **End route** stops navigation. In the simulator, search for **Como Park**, then use **Drive forward** or **Miss a turn** in the Maps panel.
+The build packages the device app and BridgeThing SDK in `dist/roadline-0.8.0.zip` and writes a SHA-256 checksum beside it. Spotify sign-in happens through the companion app. Roadline needs no Spotify developer credentials or environment file.
 
 ## Parking
 
-On the Car Thing, open **Maps → Parking**. Tap the ramp **Level** and **Section** if needed, then tap **Save parking**. Roadline saves the latest accurate GPS position when available. Ramp details can be saved underground without a GPS fix or a Stadia key. The device keeps the last saved spot. To view it on your iPhone, open Roadline's settings in BridgeThing while connected and look under **Saved parking**.
+On the Car Thing, tap the **P** on Now Playing, select the ramp **Level** and **Section** if needed, then tap **Save parking**. Roadline asks the connected iPhone for a recent GPS fix when you save. Enable **Precise Location** for BridgeThing to save a pin. Ramp details can be saved when GPS is unavailable.
+
+To view the spot, open Roadline's app settings in BridgeThing while connected. Tap **Open in Apple Maps** if there is a saved pin. In the simulator, switch between **GPS available** and **No GPS** to try both parking flows.
 
 ## Queue and dial
 

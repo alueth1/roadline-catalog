@@ -5,53 +5,20 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Roadline</title>
   <style>
-    :root { color-scheme: dark light; }
-    * { box-sizing: border-box; }
+    :root { color-scheme: var(--bt-scheme, dark); }
     [hidden] { display: none !important; }
     body { margin: 0; background: var(--bt-color-bg, #161719); color: var(--bt-color-fg, #f4f4f4); font: 16px system-ui, sans-serif; }
     main { max-width: 34rem; margin: auto; padding: 18px; }
-    section + section { margin-top: 24px; border-top: 1px solid currentColor; padding-top: 18px; }
-    h1, h2, p { margin: 0 0 10px; }
-    h1 { font-size: 25px; }
-    h2 { font-size: 19px; }
-    label { display: block; margin-bottom: 7px; }
-    form > div { display: flex; gap: 8px; }
-    input, button { min-height: 44px; border: 1px solid var(--bt-color-border, #777); border-radius: 8px; padding: 8px 11px; color: inherit; font: inherit; }
-    input { flex: 1; min-width: 0; background: transparent; }
-    button { background: var(--bt-color-accent-soft, #34363a); font-weight: 650; }
-    button:disabled { opacity: .55; }
-    small { display: block; opacity: .8; margin-top: 3px; }
-    #places { display: grid; gap: 8px; margin-top: 8px; }
-    #places button { text-align: start; overflow-wrap: anywhere; }
-    [role=status] { margin-top: 8px; }
-    [role=status]:empty { display: none; }
-    a { color: inherit; overflow-wrap: anywhere; }
+    h1 { margin: 0 0 10px; font-size: 25px; }
+    p { margin: 0 0 10px; }
+    a { display: inline-flex; align-items: center; min-height: 44px; color: inherit; }
   </style>
 </head>
 <body>
   <main>
-    <section>
-      <h1>Directions</h1>
-      <form id="search">
-        <label for="destination">Destination</label>
-        <div><input id="destination" type="search" required maxlength="180" placeholder="Address or place"><button>Search</button></div>
-      </form>
-      <div id="places"></div>
-      <p id="trip-status" role="status"></p>
-    </section>
-    <section>
-      <h2>Saved parking</h2>
-      <p id="parking">Save a spot from Maps on the Car Thing.</p>
-      <a id="parking-link" target="_blank" rel="noopener" hidden>Open in Apple Maps</a>
-    </section>
-    <section>
-      <h2>Map setup</h2>
-      <form id="setup">
-        <label for="maps-key">Stadia Maps API key</label>
-        <div><input id="maps-key" type="password" maxlength="256" autocomplete="off" autocapitalize="none" spellcheck="false"><button>Save</button></div>
-      </form>
-      <p id="key-status" role="status"></p>
-    </section>
+    <h1>Saved parking</h1>
+    <p id="parking" role="status">Save a spot using Parking on the Car Thing.</p>
+    <a id="parking-link" target="_blank" rel="noopener" hidden>Open in Apple Maps</a>
   </main>
   <script type="module" src="./src/settings.js"></script>
 </body>

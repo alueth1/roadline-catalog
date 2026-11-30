@@ -1,21 +1,9 @@
 {
   "id": "019ad7a9-8b6e-71a4-a986-c451d592e8ee",
   "name": "Roadline",
-  "version": "0.7.0",
+  "version": "0.8.0",
   "settings": "settings.html",
   "permissions": ["geo"],
-  "config": [
-    {
-      "type": "secret",
-      "data": {
-        "key": "stadia_maps_key",
-        "label": "Stadia Maps API key",
-        "description": "Used by Roadline for map tiles, place search, and driving directions.",
-        "minLength": 1,
-        "maxLength": 256
-      }
-    }
-  ],
   "overlays": {
     "notifications": false,
     "call": false

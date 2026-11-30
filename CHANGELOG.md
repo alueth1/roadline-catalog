@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.8.0
+
+- Open Parking directly from Now Playing. Save a GPS pin or ramp level and section, then view the spot in Roadline's iPhone settings.
+- Remove built-in directions, map tiles, destination search, and Stadia Maps setup.
+
 ## 0.7.0
 
 - Start a Roadline route from the BridgeThing iPhone app. Show clearer turn arrows and GPS status on the Car Thing.

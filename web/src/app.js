@@ -33,7 +33,7 @@ function playbackKey(state, route) {
       context?.uri, context?.name, playing, shuffle, shuffleSupported, seekSupported]);
   }
   return JSON.stringify([
-    state.status, state.queueSupported, state.queueEditSupported, state.targetsSupported,
+    state.status, state.queueSupported, state.targetsSupported,
     route === 'settings' ? [state.target?.name, state.track?.canSave, state.track?.saved, state.repeat] : null,
   ]);
 }
@@ -323,7 +323,7 @@ export function startApp(backend, { startingPresets, parkingService } = {}) {
     phoneUI.setMessagesEnabled(prefs.messages);
     screen.classList.toggle('reduce-motion', !prefs.motion || prefs.drive);
     screen.classList.toggle('now-screen', route.type === 'now');
-    const headerMarkup = header(route, prefs, Boolean(parkingView));
+    const headerMarkup = header(route, prefs);
     if (top.markup !== headerMarkup) {
       top.innerHTML = top.markup = headerMarkup;
     }
@@ -499,7 +499,7 @@ export function startApp(backend, { startingPresets, parkingService } = {}) {
       if (candidate) assign(index, candidate);
       else go('presetPicker', { index });
     } else if (preset?.kind === 'screen') {
-      if (prefs.drive) return;
+      if (prefs.drive && preset.page !== 'parking') return;
       if (preset.page === 'drive') setDrive();
       else go(preset.page);
       message('Preset ' + (index + 1) + ' · ' + preset.name);
@@ -524,8 +524,18 @@ export function startApp(backend, { startingPresets, parkingService } = {}) {
     } else if (route.type === 'targets') {
       await run('transfer', item.id);
     } else if (route.type === 'queue') {
-      if (state.queueEditSupported && await run('queueSelect', item.queueIndex)) {
-        if (view() === route) void populate(route);
+      if (route.skipping) return;
+      route.skipping = true;
+      try {
+        if (await run('queueSelect', item.queueIndex) && view() === route) {
+          route.dialIndex = 0;
+          route.scrollTop = 0;
+          const scroller = main.querySelector('.scroll');
+          if (scroller) scroller.scrollTop = 0;
+          await populate(route);
+        }
+      } finally {
+        route.skipping = false;
       }
     } else if (browsableKinds.includes(item.kind)) {
       go('browse', { node: item.uri, title: item.name, collectionItem: item });

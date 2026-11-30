@@ -25,7 +25,6 @@ const paths = {
   chevron: '<path d="m9 5 7 7-7 7"/>',
   plus: '<path d="M12 5v14M5 12h14"/>',
   search: '<circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 4.5 4.5"/>',
-  parking: '<rect x="3" y="3" width="18" height="18" rx="4"/><path d="M10 17V7h3a2.5 2.5 0 0 1 0 5h-3"/>',
   folder: '<path d="M3 6h7l2 3h9v10H3z"/>',
   signal: '<path d="M5 19v-4m5 4v-7m5 7V8m5 11V4"/>',
   volume: '<path d="M3 9h4l5-5v16l-5-5H3zm13 0a4 4 0 0 1 0 6m3-9a8 8 0 0 1 0 12"/>',

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.8.1
+
+- Move Parking to physical Preset 4. Keep existing custom preset assignments.
+- Highlight the selected playlist card or track row with a subdued fill.
+- Use Spotify track artwork inside playlists and enable jumping to a track by tapping it in Queue.
+
 ## 0.8.0
 
 - Open Parking directly from Now Playing. Save a GPS pin or ramp level and section, then view the spot in Roadline's iPhone settings.

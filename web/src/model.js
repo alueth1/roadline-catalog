@@ -1,4 +1,4 @@
-export const VERSION = '0.8.0';
+export const VERSION = '0.8.1';
 export const STATUS = Object.freeze({
   connecting: 'Connecting',
   offline: 'iPhone disconnected',
@@ -7,11 +7,12 @@ export const STATUS = Object.freeze({
   ready: 'iPhone connected',
 });
 
+export const PARKING_PRESET = { kind: 'screen', name: 'Parking', page: 'parking' };
 export const STARTING_PRESETS = [
   null,
   { kind: 'screen', name: 'Liked Songs', page: 'liked' },
   null,
-  { kind: 'screen', name: 'Queue', page: 'queue' },
+  PARKING_PRESET,
 ];
 
 export const PLAYLIST_ORDERS = { source: 'Spotify order', ascending: 'A–Z', descending: 'Z–A' };
@@ -41,7 +42,7 @@ export function emptyPlayback(status = 'connecting') {
     status, track: null, context: null, playing: false, positionMs: 0, observedAt: Date.now(),
     speed: 1, shuffle: null, repeat: null, target: null, volumeSupported: false,
     shuffleSupported: false, repeatSupported: false, seekSupported: false,
-    queueSupported: false, queueEditSupported: false, targetsSupported: false, voiceSupported: false,
+    queueSupported: false, targetsSupported: false, voiceSupported: false,
   };
 }
 
@@ -56,7 +57,7 @@ export function isPlaylistUri(uri) {
 function sanitizePreset(preset) {
   if (typeof preset?.name !== 'string' || !preset.name.trim()) return null;
   const name = preset.name.trim().slice(0, 130);
-  if (preset.kind === 'screen' && ['liked', 'queue', 'drive', 'library', 'now'].includes(preset.page)) {
+  if (preset.kind === 'screen' && ['liked', 'queue', 'drive', 'library', 'now', 'parking'].includes(preset.page)) {
     return { kind: 'screen', name, page: preset.page };
   }
   if (preset.kind === 'music' && validUri(preset.uri)) {
@@ -72,6 +73,12 @@ export function readPreferences(storage, startingPresets = STARTING_PRESETS) {
   } catch {
     // A corrupt or unavailable store falls back to defaults.
   }
+  const presets = Array.isArray(data?.presets)
+    ? Array.from({ length: 4 }, (_, index) => sanitizePreset(data.presets[index]))
+    : startingPresets.map(sanitizePreset);
+  if (!data?.presetLayout && presets[3]?.page === 'queue' && presets[3].name === 'Queue') {
+    presets[3] = sanitizePreset(PARKING_PRESET);
+  }
   return {
     theme: ['amber', 'mint', 'silver'].includes(data?.theme) ? data.theme : 'amber',
     night: data?.night === true,
@@ -80,9 +87,8 @@ export function readPreferences(storage, startingPresets = STARTING_PRESETS) {
     motion: data?.motion !== false,
     drive: data?.drive === true,
     clockAfter: [0, 60_000, 300_000].includes(data?.clockAfter) ? data.clockAfter : 0,
-    presets: Array.isArray(data?.presets)
-      ? Array.from({ length: 4 }, (_, index) => sanitizePreset(data.presets[index]))
-      : startingPresets.map(sanitizePreset),
+    presetLayout: 1,
+    presets,
   };
 }
 

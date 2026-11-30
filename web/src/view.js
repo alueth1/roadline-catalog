@@ -1,4 +1,4 @@
-import { isPlaylistUri, PLAYLIST_ORDERS, STATUS, text, VERSION } from './model.js';
+import { isPlaylistUri, PARKING_PRESET, PLAYLIST_ORDERS, STATUS, text, VERSION } from './model.js';
 import { icon } from './icons.js';
 
 function action(label, glyph, command, { type = '', selected, disabled, value, index, dial = false } = {}) {
@@ -20,14 +20,14 @@ export const presetChoices = [
   { kind: 'screen', name: 'Library', page: 'library' },
   { kind: 'screen', name: 'Driving Mode', page: 'drive' },
   { kind: 'screen', name: 'Now Playing', page: 'now' },
+  PARKING_PRESET,
 ];
 
-export function header(route, { drive, night }, showParking = false) {
+export function header(route, { drive, night }) {
   const mode = action('Dark mode', 'moon', 'night', { selected: night });
   const settings = drive ? action('Exit Driving Mode', 'settings', 'drive')
     : action('Settings', 'settings', 'navigate', { value: 'settings', selected: route.type === 'settings' });
-  const parking = showParking && route.type === 'now' ? action('Parking', 'parking', 'navigate', { value: 'parking', type: 'park-launch' }) : '';
-  return parking + mode + settings;
+  return mode + settings;
 }
 
 export function playbackView(state, drive) {
@@ -73,14 +73,13 @@ function artImage(id) {
   return id ? `<img data-item-art="${text(id)}" alt="" draggable="false">` : '';
 }
 
-function row({ title, subtitle, glyph, artId, queueRow, command, index, value, end, disabled = false, readOnly = false }) {
+function row({ title, subtitle, glyph, artId, queueRow, command, index, value, end, disabled = false, showChevron = true }) {
   return `<div class="row"${queueRow ? ' data-queue-row="' + index + '"' : ''}>
     <button type="button" class="row-main" data-action="${command}" ${index != null ? `data-index="${index}"` : ''}
-      ${value != null ? `data-value="${text(value)}"` : ''} data-dial ${disabled ? 'disabled' : ''}
-      ${readOnly ? 'aria-disabled="true"' : ''}>
+      ${value != null ? `data-value="${text(value)}"` : ''} data-dial ${disabled ? 'disabled' : ''}>
       <span class="item-icon${artId ? ' item-cover' : ''}" aria-hidden="true">${icon(glyph, 22)}${artImage(artId)}</span>
       <span class="item-copy"><strong>${text(title)}</strong>${subtitle ? `<small>${text(subtitle)}</small>` : ''}</span>
-      ${disabled || readOnly ? '' : `<span class="row-chevron">${icon('chevron', 18)}</span>`}
+      ${disabled || !showChevron ? '' : `<span class="row-chevron">${icon('chevron', 18)}</span>`}
     </button>${end || ''}</div>`;
 }
 
@@ -154,11 +153,11 @@ export function listView(route, data, state) {
       const glyph = isTargets ? (item.active ? 'check' : 'phone')
         : ({ folder: 'folder', playlist: 'list', album: 'album', artist: 'artist' }[item.kind] || 'note');
       return row({ title: item.name, subtitle, glyph, artId: (isQueue || inPlaylist) && item.artId,
-        queueRow: isQueue, command: 'item', index, end, disabled, readOnly: isQueue && !state.queueEditSupported });
+        queueRow: isQueue, command: 'item', index, end, disabled, showChevron: !isQueue && !inPlaylist });
     }).join('');
     if (data.hasMore) list += `<button type="button" class="chip more" data-action="more" data-dial ${data.loading ? 'disabled' : ''}>${data.loading ? 'Loading…' : data.error ? 'Retry' : 'More'}</button>`;
   }
-  return `<section class="page">${heading(route.title, '', extras)}${form}<div class="scroll">${list}</div></section>`;
+  return `<section class="page${isQueue || inPlaylist ? ' track-list' : ''}">${heading(route.title, '', extras)}${form}<div class="scroll">${list}</div></section>`;
 }
 
 function setting(label, value, command, arg) {

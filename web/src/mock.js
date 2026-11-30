@@ -1,4 +1,4 @@
-import { clamp, emptyPlayback, fault, makeSignal, position } from './model.js';
+import { clamp, emptyPlayback, fault, makeSignal, PARKING_PRESET, position } from './model.js';
 import { mockArtwork } from './mock-art.js';
 
 const makeTrack = (id, name, artist, album, seconds, cover, saved = false) => ({
@@ -51,7 +51,7 @@ export const DEMO_PRESETS = [
   { kind: 'music', name: 'Night Drive', uri: playlists[0].uri },
   { kind: 'screen', name: 'Liked Songs', page: 'liked' },
   { kind: 'music', name: 'Focus', uri: playlists[1].uri },
-  { kind: 'screen', name: 'Queue', page: 'queue' },
+  PARKING_PRESET,
 ];
 
 function page(items, offset) {
@@ -71,7 +71,7 @@ export function createMockPlayback() {
     ...emptyPlayback('ready'), track: { ...first }, playing: true, positionMs: 73_000,
     context: playlists[0], target: targets[0], volumeSupported: true,
     shuffleSupported: true, repeatSupported: true, seekSupported: true,
-    queueSupported: true, queueEditSupported: true, queueRemoveSupported: true, targetsSupported: true, shuffle: false, repeat: 'off',
+    queueSupported: true, queueRemoveSupported: true, targetsSupported: true, shuffle: false, repeat: 'off',
   };
   let brightness = { mode: 'auto', level: .65 };
   let volume = 42;

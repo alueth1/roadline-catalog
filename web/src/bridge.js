@@ -43,13 +43,13 @@ function libraryItem({ type, data } = {}) {
     artist: data.artists?.map(artist => artist.name).filter(Boolean).join(', ') || data.artist?.name,
     album: data.album?.name,
     subtitle: data.showName || data.ownerName || data.publisher,
-    artId: data.artworkId ?? null,
+    artId: data.imageId || data.artworkId || data.album?.artworkId || null,
     durationMs: data.durationMs,
   };
 }
 
 function queueItem(item, queueIndex) {
-  if (!validUri(item.uri)) return null;
+  if (!validUri(item?.uri)) return null;
   return {
     kind: item.uri.startsWith('spotify:episode:') ? 'podcastEpisode' : 'track',
     uri: item.uri, name: item.title || 'Untitled', artist: item.artist,
@@ -212,7 +212,6 @@ export function translatePlayback({ state }, capabilities, now = Date.now()) {
     shuffleSupported: typeof playback.shuffle === 'boolean',
     repeatSupported: ['off', 'all', 'one'].includes(playback.repeat),
     queueSupported: playback.queueListAvail !== false,
-    queueEditSupported: playback.queueListAvail === true,
     upcomingArt: upcomingArt(queue, track?.artworkId),
     targetsSupported: capabilities.available?.playbackTargets === true,
     voiceSupported: capabilities.available?.voice === true,
@@ -510,7 +509,7 @@ export function createBridgePlayback(client, { pollMs = 12_000 } = {}) {
         if (validUri(value.uri)) command = player.queue({ uri: value.uri, position: { type: 'append' } });
         break;
       case 'queueSelect':
-        if (state.queueEditSupported) command = player.skipToIndex({ index: value });
+        if (state.queueSupported && Number.isInteger(value) && value >= 0) command = player.skipToIndex({ index: value });
         break;
       case 'transfer':
         if (state.targetsSupported) command = player.transferTo({ targetId: value });

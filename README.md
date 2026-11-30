@@ -20,17 +20,17 @@ npm install
 npm run build
 ```
 
-The build packages the device app and BridgeThing SDK in `dist/roadline-0.8.0.zip` and writes a SHA-256 checksum beside it. Spotify sign-in happens through the companion app. Roadline needs no Spotify developer credentials or environment file.
+The build packages the device app and BridgeThing SDK in `dist/roadline-0.8.1.zip` and writes a SHA-256 checksum beside it. Spotify sign-in happens through the companion app. Roadline needs no Spotify developer credentials or environment file.
 
 ## Parking
 
-On the Car Thing, tap the **P** on Now Playing, select the ramp **Level** and **Section** if needed, then tap **Save parking**. Roadline asks the connected iPhone for a recent GPS fix when you save. Enable **Precise Location** for BridgeThing to save a pin. Ramp details can be saved when GPS is unavailable.
+On the Car Thing, tap physical **Preset 4**, select the ramp **Level** and **Section** if needed, then tap **Save parking**. If you assigned Preset 4 to something else, you can choose **Parking** under **Settings → Presets**. Roadline asks the connected iPhone for a recent GPS fix when you save. Enable **Precise Location** for BridgeThing to save a pin. Ramp details can be saved when GPS is unavailable.
 
 To view the spot, open Roadline's app settings in BridgeThing while connected. Tap **Open in Apple Maps** if there is a saved pin. In the simulator, switch between **GPS available** and **No GPS** to try both parking flows.
 
 ## Queue and dial
 
-Queue opens with the first track selected. Roadline shows artwork when BridgeThing supplies it. Swipe left on a row in the simulator to remove that song. For actual Spotify playback, remove queued songs in Spotify on the iPhone. BridgeThing's player API can read and add to the queue, and exposes no remove command.
+Queue opens with the first track selected. Tap a title or press the dial to skip to that song. Queue and playlist tracks show artwork when BridgeThing supplies it. Swipe left on a row in the simulator to remove that song. For actual Spotify playback, remove queued songs in Spotify on the iPhone. BridgeThing's player API can read and add to the queue, and exposes no remove command.
 
 The Now Playing dial requests two percentage points per tick when BridgeThing reports an output level and supports setting it. Otherwise the dial sends the existing volume-up and volume-down commands, whose step size is set by the audio output.
 

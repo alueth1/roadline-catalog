@@ -5,7 +5,7 @@ import { createBridgePlayback, translatePlayback } from '../web/src/bridge.js';
 import { createMockPlayback } from '../web/src/mock.js';
 import { contextPreset, emptyPlayback, position, readPreferences, savePreferences, text } from '../web/src/model.js';
 import { trackCall } from '../web/src/phone.js';
-import { playbackView } from '../web/src/view.js';
+import { listView, playbackView } from '../web/src/view.js';
 
 const capabilities = {
   gateway: { address: 'test-iphone', name: 'iPhone' },
@@ -205,6 +205,18 @@ test('persists four presets and rejects invalid saved data', () => {
   assert.equal(readPreferences(storage).playlistOrder, 'source');
 });
 
+test('moves the legacy Queue preset to Parking and preserves custom preset choices', () => {
+  const queue = { kind: 'screen', name: 'Queue', page: 'queue' };
+  const custom = { kind: 'music', name: 'Night Drive', uri: 'spotify:playlist:Custom' };
+  const prefs = (fourth, presetLayout) => readPreferences({
+    getItem: () => JSON.stringify({ presets: [null, null, null, fourth], presetLayout }),
+  });
+  assert.equal(readPreferences(null).presets[3].page, 'parking');
+  assert.equal(prefs(queue).presets[3].page, 'parking');
+  assert.equal(prefs(queue, 1).presets[3].page, 'queue');
+  assert.deepEqual(prefs(custom).presets[3], custom);
+});
+
 test('escapes metadata in the rendered playback view and disables disconnected controls', () => {
   const model = { ...emptyPlayback('ready'), track: { name: '<Test> & "song"', canSave: true } };
   const html = playbackView(model, false);
@@ -303,10 +315,51 @@ test('translates playback and uses capabilities for seek and the queue', () => {
   assert.equal(state.speed, 1.2);
   assert.equal(state.seekSupported, false);
   assert.equal(state.volumeSupported, true);
-  assert.equal(state.queueEditSupported, false);
+  assert.equal(state.queueSupported, true);
+  const withoutQueue = { state: { ...stateReply.state, playback: { ...stateReply.state.playback, queueListAvail: false } } };
+  assert.equal(translatePlayback(withoutQueue, capabilities).queueSupported, false);
   assert.deepEqual(contextPreset(state), { kind: 'music', name: 'Test Playlist', uri: 'spotify:playlist:example' });
   assert.equal(translatePlayback(stateReply, {}).status, 'offline');
   assert.equal(translatePlayback(stateReply, { ...capabilities, musicProvider: 'none' }).track, null);
+});
+
+test('uses track and album artwork from BridgeThing playlist rows', async t => {
+  const { sdk } = fixture();
+  const entries = [
+    { id: 'Song1', name: 'First song', imageId: 'track-cover', album: { artworkId: 'album-cover' } },
+    { id: 'Song2', name: 'Second song', imageId: '', album: { artworkId: 'album-cover' } },
+  ].map(data => ({ type: 'item', data: { type: 'track', data } }));
+  sdk.library.browse = async () => ({ ok: true, response: { result: { entries, hasMore: false } } });
+  const bridge = createBridgePlayback(sdk);
+  t.after(() => bridge.dispose());
+  let state;
+  bridge.subscribe(next => { state = next; });
+  await eventually(() => state.status === 'ready');
+  const list = await bridge.list({ type: 'browse', node: 'spotify:playlist:Saved1' });
+  assert.deepEqual(list.items.map(item => item.artId), ['track-cover', 'album-cover']);
+  const html = listView({ type: 'browse', title: 'Playlist', collectionItem: { kind: 'playlist' } }, list, state);
+  assert.match(html, /data-item-art="track-cover"/);
+  assert.match(html, /data-item-art="album-cover"/);
+});
+
+test('skips to a visible queue item when BridgeThing omits its optional queue flag', async t => {
+  const { sdk, calls, emit } = fixture();
+  sdk.player.queueGet = async () => ({
+    ok: true, response: { items: [{ uri: 'unsupported:track' }, { uri: 'spotify:track:Song1', title: 'First visible song' }] },
+  });
+  sdk.player.skipToIndex = async args => { calls.push(['skipToIndex', args]); };
+  const bridge = createBridgePlayback(sdk);
+  t.after(() => bridge.dispose());
+  let state;
+  bridge.subscribe(next => { state = next; });
+  await eventually(() => state.status === 'ready');
+  const queue = await bridge.list({ type: 'queue' });
+  assert.equal(queue.items[0].queueIndex, 1);
+  assert.doesNotMatch(listView({ type: 'queue', title: 'Queue' }, queue, state), /aria-disabled/);
+  await bridge.controls('queueSelect', queue.items[0].queueIndex);
+  assert.deepEqual(calls, [['skipToIndex', { index: 1 }]]);
+  emit('state', { state: { ...stateReply.state, playback: { ...stateReply.state.playback, queueListAvail: false } } });
+  await assert.rejects(bridge.controls('queueSelect', 0), { code: 'notSupported' });
 });
 
 test('BridgeThing adapter maps browse, favorites page offsets, and commands', async t => {

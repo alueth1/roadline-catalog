@@ -71,7 +71,6 @@ button:focus-visible, input:focus-visible, .dial-focus {
   pointer-events: none;
 }
 .now-screen .screen-header button { pointer-events: auto; }
-.park-launch { margin-inline-end: auto; }
 
 .key {
   display: grid;
@@ -90,7 +89,9 @@ button:focus-visible, input:focus-visible, .dial-focus {
 .key.save.selected svg { fill: currentColor; }
 button:active:not(:disabled):not(.skip) { transform: translateY(1px); }
 @media (hover: hover) {
-  button:hover:not(:disabled):not(.play):not(.filled):not(.clock):not(.skip):not(.shuffle) { background-color: rgb(255 255 255 / .09); }
+  button:hover:not(:disabled):not(.play):not(.filled):not(.clock):not(.skip):not(.shuffle):not(:where(.playlist-card, .track-list .row-main)) {
+    background-color: rgb(255 255 255 / .09);
+  }
 }
 
 main { min-height: 0; min-width: 0; }
@@ -236,7 +237,20 @@ main { min-height: 0; min-width: 0; }
   text-align: left;
 }
 .row-main:disabled { opacity: .78; }
-.row-main[aria-disabled="true"] { cursor: default; }
+.playlist-card:is(.dial-focus, :focus-visible),
+.track-list .row-main:is(.dial-focus, :focus-visible) { outline: none; }
+.playlist-card:is(.dial-focus, :focus-visible),
+.track-list .row:has(.row-main:is(.dial-focus, :focus-visible)) {
+  background-color: rgb(255 255 255 / .12);
+}
+.track-list .row { border-radius: 7px; }
+.track-list .row-main { padding-inline-start: 8px; }
+@media (hover: hover) {
+  .playlist-card:hover:not(:is(.dial-focus, :focus-visible)),
+  .track-list .row:hover:not(:has(.row-main:is(.dial-focus, :focus-visible))) {
+    background-color: rgb(255 255 255 / .07);
+  }
+}
 .item-icon { width: 36px; height: 40px; color: var(--muted); display: grid; place-items: center; flex: none; }
 .item-cover { position: relative; width: 46px; height: 46px; border-radius: 4px; overflow: hidden; background: #24252b; }
 .item-copy { flex: 1; min-width: 0; }

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.4.2
+
+- Show the playlist name below the track title when playing from a Spotify playlist. Use the album name when no playlist name is available.
+
 ## 0.4.1
 
 - Center the Now Playing artwork and track details above the playback controls. Float the dark-mode and Settings buttons in the corner.

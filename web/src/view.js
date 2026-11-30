@@ -1,4 +1,4 @@
-import { PLAYLIST_ORDERS, STATUS, text, VERSION } from './model.js';
+import { isPlaylistUri, PLAYLIST_ORDERS, STATUS, text, VERSION } from './model.js';
 import { icon } from './icons.js';
 
 function action(label, glyph, command, { type = '', selected, disabled, value, index, dial = false } = {}) {
@@ -30,13 +30,15 @@ export function header(route, { drive, night }) {
 }
 
 export function playbackView(state, drive) {
-  const { track, status, playing, shuffle } = state;
+  const { track, context, status, playing, shuffle } = state;
   const ready = status === 'ready';
   const song = track?.name || (ready ? 'Nothing playing' : STATUS[status]);
   const detail = {
     offline: 'Open BridgeThing on your iPhone.',
     auth: 'Open BridgeThing to sign in.',
   };
+  const playlist = track && isPlaylistUri(context?.uri) ? context.name?.trim() : '';
+  const subtitle = playlist || track?.album || detail[status];
   const duration = track?.durationMs || 0;
   const canSeek = ready && state.seekSupported && Boolean(duration) && !drive;
   return `
@@ -49,7 +51,7 @@ export function playbackView(state, drive) {
         <div class="song">
           <p class="artist" title="${text(track?.artist)}">${text(track?.artist)}</p>
           <h1 class="${song.length > 34 ? 'long-title' : ''}" title="${text(song)}">${text(song)}</h1>
-          <p class="album" title="${text(track?.album)}">${text(track?.album || detail[status])}</p>
+          <p class="album" title="${text(subtitle)}">${text(subtitle)}</p>
         </div>
       </div>
       <div class="timeline-track">

@@ -1,4 +1,4 @@
-export const VERSION = '0.4.1';
+export const VERSION = '0.4.2';
 export const STATUS = Object.freeze({
   connecting: 'Connecting',
   offline: 'iPhone disconnected',
@@ -47,6 +47,10 @@ export function emptyPlayback(status = 'connecting') {
 
 export function validUri(uri) {
   return typeof uri === 'string' && /^spotify:[a-zA-Z0-9:_-]+$/.test(uri);
+}
+
+export function isPlaylistUri(uri) {
+  return typeof uri === 'string' && /^spotify:(?:user:[^:]+:)?playlist:[^:]+$/.test(uri);
 }
 
 function sanitizePreset(preset) {

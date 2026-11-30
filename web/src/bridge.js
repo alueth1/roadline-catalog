@@ -1,4 +1,4 @@
-import { emptyPlayback, fault, makeSignal, validUri } from './model.js';
+import { emptyPlayback, fault, isPlaylistUri, makeSignal, validUri } from './model.js';
 
 const PAGE_SIZE = 10;
 const LIBRARY_REQUEST = { timeoutMs: 30_000 };
@@ -107,6 +107,7 @@ export function createBridgePlayback(client, { pollMs = 12_000 } = {}) {
   const artworkRequests = new Map();
   let capabilities;
   let latest;
+  let playlistName;
   let capabilityRevision = 0;
   let playerRevision = 0;
   let authenticationRequired = false;
@@ -120,13 +121,36 @@ export function createBridgePlayback(client, { pollMs = 12_000 } = {}) {
 
   function offline(status) {
     latest = undefined;
+    playlistName = undefined;
     playback.publish(emptyPlayback(status));
+  }
+
+  function publishLatest() {
+    const state = translatePlayback(latest.reply, capabilities, latest.receivedAt);
+    const { context } = state;
+    if (playlistName?.uri !== context?.uri) playlistName = undefined;
+    if (!state.track || !isPlaylistUri(context?.uri)) {
+      playback.publish(state);
+      return;
+    }
+    if (context.name?.trim()) {
+      playlistName = { uri: context.uri, name: context.name };
+    } else if (!playlistName && client.library.resolveContext) {
+      const lookup = { uri: context.uri };
+      playlistName = lookup;
+      void libraryResponse(client.library.resolveContext({ uri: lookup.uri }, LIBRARY_REQUEST)).then(({ name }) => {
+        if (disposed || lookup !== playlistName || !name?.trim()) return;
+        lookup.name = name;
+        publishLatest();
+      }).catch(() => { /* Keep the album subtitle if the playlist name is unavailable. */ });
+    }
+    playback.publish(playlistName?.name ? { ...state, context: { ...context, name: playlistName.name } } : state);
   }
 
   function accept(reply) {
     if (!capabilities?.gateway || authenticationRequired || disposed) return;
     latest = { reply, receivedAt: Date.now() };
-    playback.publish(translatePlayback(reply, capabilities, latest.receivedAt));
+    publishLatest();
   }
 
   function updateCapabilities(next) {
@@ -139,7 +163,7 @@ export function createBridgePlayback(client, { pollMs = 12_000 } = {}) {
       offline(authenticationRequired ? 'auth' : 'connecting');
       scheduleRefresh(100);
     } else if (latest) {
-      playback.publish(translatePlayback(latest.reply, capabilities, latest.receivedAt));
+      publishLatest();
     }
   }
 

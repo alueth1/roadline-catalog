@@ -130,6 +130,43 @@ test('escapes metadata in the rendered playback view and disables disconnected c
   assert.match(disconnected, /aria-label="Play"[^>]*disabled/);
 });
 
+test('Now Playing uses a playlist name only when the active context is a playlist', () => {
+  const state = {
+    ...emptyPlayback('ready'),
+    track: { name: 'One Song', album: 'After the Turn' },
+    context: { uri: 'spotify:playlist:Demo', name: 'Drive & Focus' },
+  };
+  assert.match(playbackView(state, false), /class="album" title="Drive &amp; Focus">Drive &amp; Focus</);
+  for (const context of [null, { ...state.context, name: null }, { ...state.context, uri: 'spotify:album:Demo' }]) {
+    assert.match(playbackView({ ...state, context }, false), /class="album" title="After the Turn">After the Turn</);
+  }
+});
+
+test('resolves an unnamed playlist once and ignores a reply after playback changes context', async t => {
+  const { sdk, emit } = fixture();
+  const requests = [];
+  sdk.library.resolveContext = ({ uri }) => new Promise(resolve => requests.push({ uri, resolve }));
+  const bridge = createBridgePlayback(sdk);
+  t.after(() => bridge.dispose());
+  let latest;
+  bridge.subscribe(state => { latest = state; });
+  await eventually(() => latest.status === 'ready');
+  const snapshot = context => emit('state', { state: { ...stateReply.state, context } });
+  const uri = 'spotify:playlist:Unnamed';
+  snapshot({ uri });
+  snapshot({ uri });
+  assert.deepEqual(requests.map(request => request.uri), [uri]);
+  requests[0].resolve({ ok: true, response: { name: 'Night Drive' } });
+  await eventually(() => latest.context?.name === 'Night Drive');
+  snapshot({ uri });
+  assert.equal(latest.context.name, 'Night Drive');
+  snapshot({ uri: 'spotify:playlist:Other' });
+  snapshot({ uri: 'spotify:album:Sample', name: 'Sample Album' });
+  requests[1].resolve({ ok: true, response: { name: 'Different Playlist' } });
+  await pause(0);
+  assert.equal(latest.context.name, 'Sample Album');
+});
+
 test('simulated transport, save, queue and device selection are functional', async t => {
   const mock = createMockPlayback();
   t.after(() => mock.dispose());

@@ -1,0 +1,33 @@
+{
+  "schema": "catalog.v1",
+  "updated_at": "2026-11-30T05:32:42.853Z",
+  "repo": {
+    "name": "Roadline",
+    "description": "Roadline for Spotify Car Thing"
+  },
+  "apps": [
+    {
+      "id": "019ad7a9-8b6e-71a4-a986-c451d592e8ee",
+      "name": "Roadline",
+      "description": "An in-car music controller with presets and Driving Mode.",
+      "author": "Roadline",
+      "categories": [
+        "music"
+      ],
+      "versions": [
+        {
+          "version": "0.1.0",
+          "released_at": "2026-11-30T05:32:42.853Z",
+          "download": {
+            "url": "https://alueth1.github.io/roadline-catalog/roadline-0.1.0.zip",
+            "size": 33407,
+            "sha256": "00d76dffaa79775d2c059b9f674c1991f9494ead0731c40966c2c1fe2275f24a"
+          },
+          "permissions": [],
+          "min_libbridgething_version": "0.17.0"
+        }
+      ]
+    }
+  ],
+  "recommended_sources": []
+}

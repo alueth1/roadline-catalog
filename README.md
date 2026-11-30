@@ -20,11 +20,11 @@ npm install
 npm run build
 ```
 
-The build packages the device app and BridgeThing SDK in `dist/roadline-0.8.1.zip` and writes a SHA-256 checksum beside it. Spotify sign-in happens through the companion app. Roadline needs no Spotify developer credentials or environment file.
+The build packages the device app and BridgeThing SDK in `dist/roadline-0.8.2.zip` and writes a SHA-256 checksum beside it. Spotify sign-in happens through the companion app. Roadline needs no Spotify developer credentials or environment file.
 
 ## Parking
 
-On the Car Thing, tap physical **Preset 4**, select the ramp **Level** and **Section** if needed, then tap **Save parking**. If you assigned Preset 4 to something else, you can choose **Parking** under **Settings → Presets**. Roadline asks the connected iPhone for a recent GPS fix when you save. Enable **Precise Location** for BridgeThing to save a pin. Ramp details can be saved when GPS is unavailable.
+On the Car Thing, tap physical **Preset 4** and press the dial to activate **Save Parking**. Select the ramp **Level** and **Section** first if needed. Roadline closes Parking after saving. If you assigned Preset 4 to something else, you can choose **Parking** under **Settings → Presets**. Roadline asks the connected iPhone for a recent GPS fix when you save. Enable **Precise Location** for BridgeThing to save a pin. Ramp details can be saved when GPS is unavailable.
 
 To view the spot, open Roadline's app settings in BridgeThing while connected. Tap **Open in Apple Maps** if there is a saved pin. In the simulator, switch between **GPS available** and **No GPS** to try both parking flows.
 

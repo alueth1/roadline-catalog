@@ -11,7 +11,7 @@
     {
       "id": "019ad7a9-8b6e-71a4-a986-c451d592e8ee",
       "name": "Roadline",
-      "description": "An in-car music controller with presets and Driving Mode.",
+      "description": "Spotify playback for Car Thing. Browse playlists and the queue, control playback with the dial and presets, and save where you parked. With BridgeThing on iPhone, Roadline can show calls and text notifications.",
       "author": "Roadline",
       "icon": "https://alueth1.github.io/roadline-catalog/roadline-icon.svg",
       "categories": [

@@ -14,10 +14,19 @@ if (source.protocol !== 'https:' || source.username || source.password) {
 }
 
 const manifest = JSON.parse(await readFile(new URL('../manifest.json', import.meta.url), 'utf8'));
+const listing = JSON.parse(await readFile(new URL('../catalog.json', import.meta.url), 'utf8'));
+const description = listing.apps.find(app => app.id === manifest.id)?.description;
+if (!description) throw new Error('Add a store description to catalog.json.');
 const releaseNotes = await readFile(new URL('../CHANGELOG.md', import.meta.url), 'utf8');
-const releaseSection = releaseNotes.split(/^## /m).find(section => section.split(/\r?\n/, 1)[0].trim() === manifest.version);
-const changelog = releaseSection?.split(/\r?\n/).slice(1).join('\n').trim();
-if (!changelog) throw new Error('Add release notes to CHANGELOG.md for version ' + manifest.version + '.');
+const notesByVersion = new Map(releaseNotes.split(/^## /m).slice(1).map(section => {
+  const [version, ...lines] = section.split(/\r?\n/);
+  return [version.trim(), lines.join('\n').trim()];
+}));
+const latestNotes = notesByVersion.get(manifest.version);
+if (!latestNotes) throw new Error('Add release notes to CHANGELOG.md for version ' + manifest.version + '.');
+const olderNotes = [...notesByVersion.entries()].slice([...notesByVersion.keys()].indexOf(manifest.version) + 1);
+const history = olderNotes.map(([version, notes]) => version + ' — ' + notes.replace(/^-\s*/, '').split('\n', 1)[0]);
+const changelog = history.length ? [latestNotes, 'Version history', history.join('\n')].join('\n\n') : latestNotes;
 const dist = new URL('../dist/', import.meta.url);
 const filename = 'roadline-' + manifest.version + '.zip';
 const zip = await readFile(new URL(filename, dist));
@@ -36,7 +45,7 @@ const catalog = {
   apps: [{
     id: manifest.id,
     name: manifest.name,
-    description: 'An in-car music controller with presets and Driving Mode.',
+    description,
     author: 'Roadline',
     icon,
     categories: ['music'],

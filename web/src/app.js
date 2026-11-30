@@ -82,7 +82,7 @@ export function startApp(backend, { startingPresets, parkingService } = {}) {
     storage = window.localStorage;
     parking = parseParking(storage.getItem(PARKING));
   } catch { /* Settings still work for this session. */ }
-  const parkingView = parkingService && createParkingView(parking, parkingService.locate, saveParking);
+  const parkingView = parkingService && createParkingView(parking, parkingService.locate, saveParking, parkingSaved);
   let parkingWrites = Promise.resolve();
   let prefs = readPreferences(storage, startingPresets);
   let prefRevision = 0;
@@ -122,6 +122,11 @@ export function startApp(backend, { startingPresets, parkingService } = {}) {
       if (!parking || spot.savedAt >= parking.savedAt) parking = spot;
       return 'saved';
     }, () => savedLocally ? 'local' : 'failed');
+  }
+
+  function parkingSaved(confirmation) {
+    back();
+    message(confirmation);
   }
 
   function message(value) {
@@ -303,7 +308,10 @@ export function startApp(backend, { startingPresets, parkingService } = {}) {
   }
 
   function dialItems() {
-    return Array.from(main.querySelectorAll('[data-dial]:not(:disabled)'));
+    const items = Array.from(main.querySelectorAll('[data-dial]:not(:disabled)'));
+    const save = items.findIndex(item => item.hasAttribute('data-park-save'));
+    if (save > 0) items.unshift(...items.splice(save, 1));
+    return items;
   }
 
   function render() {
@@ -381,6 +389,10 @@ export function startApp(backend, { startingPresets, parkingService } = {}) {
     if (items.length) {
       route.dialIndex = Math.min(route.dialIndex, items.length - 1);
       if (['library', 'queue'].includes(route.type) && route.dialIndex < 0 && items[0].dataset.action === 'item') route.dialIndex = 0;
+      if (route.type === 'parking') {
+        parkingView.element.querySelector('.dial-focus')?.classList.remove('dial-focus');
+        if (!sameRoute) route.dialIndex = 0;
+      }
       items[route.dialIndex]?.classList.add('dial-focus');
     }
     stateKey = playbackKey(state, route.type);
@@ -499,7 +511,8 @@ export function startApp(backend, { startingPresets, parkingService } = {}) {
       if (candidate) assign(index, candidate);
       else go('presetPicker', { index });
     } else if (preset?.kind === 'screen') {
-      if (prefs.drive && preset.page !== 'parking') return;
+      if (preset.page === 'parking') return go('parking');
+      if (prefs.drive) return;
       if (preset.page === 'drive') setDrive();
       else go(preset.page);
       message('Preset ' + (index + 1) + ' · ' + preset.name);
@@ -619,7 +632,8 @@ export function startApp(backend, { startingPresets, parkingService } = {}) {
   function input(event) {
     const sleeping = !clock.hidden;
     activity();
-    if (phoneUI.handleInput(event) || sleeping) return;
+    const parkingPreset = event.type === 'preset' && prefs.presets[event.index]?.page === 'parking';
+    if (phoneUI.handleInput(event) || (sleeping && !parkingPreset)) return;
     const route = view();
     switch (event.type) {
       case 'rotate':

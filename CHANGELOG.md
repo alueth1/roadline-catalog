@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.8.2
+
+- Press Preset 4, then press the dial to save parking. Roadline returns to the previous screen after saving.
+- Enlarge the Parking controls and use soft highlights for focused buttons.
+- Update the store description and include a version history in the release notes.
+
 ## 0.8.1
 
 - Move Parking to physical Preset 4. Keep existing custom preset assignments.

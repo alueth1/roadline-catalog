@@ -5,18 +5,18 @@ import { levelLabel, parkingDetails } from './parking.js';
 const quickLevels = [-2, -1, 0, 1, 2, 3, 4, 5];
 const sections = [...'ABCDEFGH'];
 
-export function createParkingView(initialParking, locate, saveParking) {
+export function createParkingView(initialParking, locate, saveParking, onSaved) {
   const element = document.createElement('section');
   element.className = 'park-panel';
   element.setAttribute('aria-label', 'Parking');
   element.innerHTML = `
     <div class="park-title"><button type="button" class="key" data-action="back" aria-label="Back">${icon('back')}</button><h1>Parking</h1></div>
     <p class="park-saved"></p>
-    <div class="park-heading"><strong>Level</strong><div class="park-stepper"><button type="button" class="chip" data-park-step="-1" aria-label="One level lower">−</button><output></output><button type="button" class="chip" data-park-step="1" aria-label="One level higher">+</button></div></div>
-    <div class="park-options" aria-label="Ramp level">${quickLevels.map(level => `<button type="button" class="chip" data-park-level="${level}" aria-pressed="false">${levelLabel(level)}</button>`).join('')}</div>
+    <div class="park-heading"><strong>Level</strong><div class="park-stepper"><button type="button" class="chip" data-park-step="-1" data-dial aria-label="One level lower">−</button><output></output><button type="button" class="chip" data-park-step="1" data-dial aria-label="One level higher">+</button></div></div>
+    <div class="park-options" aria-label="Ramp level">${quickLevels.map(level => `<button type="button" class="chip" data-park-level="${level}" data-dial aria-pressed="false">${levelLabel(level)}</button>`).join('')}</div>
     <strong>Section</strong>
-    <div class="park-options" aria-label="Ramp section">${sections.map(section => `<button type="button" class="chip" data-park-section="${section}" aria-pressed="false">${section}</button>`).join('')}</div>
-    <div class="park-footer"><button type="button" class="chip" data-park-save>Save parking</button><p role="status" class="park-status"></p></div>`;
+    <div class="park-options" aria-label="Ramp section">${sections.map(section => `<button type="button" class="chip" data-park-section="${section}" data-dial aria-pressed="false">${section}</button>`).join('')}</div>
+    <div class="park-footer"><button type="button" class="chip" data-park-save data-dial>Save Parking</button><p role="status" class="park-status"></p></div>`;
 
   const save = element.querySelector('[data-park-save]');
   const status = element.querySelector('.park-status');
@@ -24,6 +24,7 @@ export function createParkingView(initialParking, locate, saveParking) {
   let spot = initialParking;
   let level = null;
   let section = '';
+  let opening = 0;
 
   function draw() {
     element.querySelector('.park-saved').textContent = [spot?.point && 'Location saved', parkingDetails(spot)].filter(Boolean).join(' · ') || 'No saved parking';
@@ -41,6 +42,7 @@ export function createParkingView(initialParking, locate, saveParking) {
   }
 
   save.addEventListener('click', async () => {
+    const attempt = opening;
     save.disabled = true;
     for (const button of options) button.disabled = true;
     status.textContent = 'Getting iPhone location…';
@@ -58,6 +60,7 @@ export function createParkingView(initialParking, locate, saveParking) {
         local: 'Saved on the Car Thing. Phone sync is unavailable.',
         saved: point ? 'Parking saved.' : 'Ramp details saved without a GPS pin.',
       }[outcome];
+      if (outcome !== 'failed' && attempt === opening && element.isConnected) onSaved(status.textContent);
     } finally {
       save.disabled = false;
       for (const button of options) button.disabled = false;
@@ -75,10 +78,12 @@ export function createParkingView(initialParking, locate, saveParking) {
 
   draw();
   return { element, setParking, open() {
+    opening++;
     if (save.disabled) return;
     level = null;
     section = '';
     status.textContent = '';
+    element.scrollTop = 0;
     draw();
   } };
 }

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.8.5
+
+- Clear touchscreen button focus after tapping so pressing the dial does not highlight that button.
+- Return to the playlist browser when pressing Back from a playlist.
+- Enlarge the Now Playing buttons and thicken the playback progress bar.
+
 ## 0.8.4
 
 - Turn Shuffle green when Spotify reports it is on and keep the dot in sync with playback.

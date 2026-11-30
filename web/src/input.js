@@ -85,7 +85,12 @@ export function connectInputs(root, onInput, { device = false } = {}) {
     if (event.detail > 0 && performance.now() < suppressClickUntil) {
       event.preventDefault();
       event.stopImmediatePropagation();
+      return;
     }
+    if (!event.pointerType && event.detail <= 0) return;
+    const button = event.target.closest('button');
+    // A hardware key can reveal keyboard focus on the last tapped button.
+    if (button && root.ownerDocument.activeElement === button) button.blur();
   }, true);
   root.addEventListener('pointerup', event => {
     if (start?.id !== event.pointerId) return;

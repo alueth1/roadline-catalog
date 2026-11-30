@@ -459,7 +459,7 @@ export function startApp(backend, { startingPresets, parkingService } = {}) {
     if (prefs.drive && type !== 'parking') return;
     if (type === 'queue') return go('now');
     if (physical && type === 'now') return go('library');
-    if (physical && libraryViews.includes(type)) {
+    if (physical && type !== 'browse' && libraryViews.includes(type)) {
       assignment = null;
       return go('now');
     }

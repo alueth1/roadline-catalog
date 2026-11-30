@@ -1,7 +1,7 @@
 {
   "id": "019ad7a9-8b6e-71a4-a986-c451d592e8ee",
   "name": "Roadline",
-  "version": "0.8.4",
+  "version": "0.8.5",
   "settings": "settings.html",
   "permissions": ["geo"],
   "overlays": {

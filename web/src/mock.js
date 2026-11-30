@@ -71,7 +71,7 @@ export function createMockPlayback() {
     ...emptyPlayback('ready'), track: { ...first }, playing: true, positionMs: 73_000,
     context: playlists[0], target: targets[0], volumeSupported: true,
     shuffleSupported: true, repeatSupported: true, seekSupported: true,
-    queueSupported: true, queueEditSupported: true, targetsSupported: true, shuffle: false, repeat: 'off',
+    queueSupported: true, queueEditSupported: true, queueRemoveSupported: true, targetsSupported: true, shuffle: false, repeat: 'off',
   };
   let brightness = { mode: 'auto', level: .65 };
   let volume = 42;
@@ -81,7 +81,8 @@ export function createMockPlayback() {
 
   function publish(update = {}) {
     playback = { ...playback, positionMs: position(playback), observedAt: Date.now(), ...update };
-    signal.publish(status === 'ready' ? { ...playback, target: { ...playback.target } } : emptyPlayback(status));
+    const upcomingArt = queued.slice(0, 2).map(item => item.artId).filter(Boolean);
+    signal.publish(status === 'ready' ? { ...playback, upcomingArt, target: { ...playback.target } } : emptyPlayback(status));
   }
 
   function requireReady() {
@@ -189,7 +190,7 @@ export function createMockPlayback() {
           if (playback.track) publish({ positionMs: clamp(value, 0, playback.track.durationMs) });
           break;
         case 'volume':
-          volume = clamp(volume + value * 4, 0, 100);
+          volume = clamp(volume + value * 2, 0, 100);
           return volume;
         case 'shuffle':
           publish({ shuffle: !playback.shuffle });
@@ -228,6 +229,11 @@ export function createMockPlayback() {
         case 'queueSelect':
           if (!queued[value]) throw fault('notInQueue');
           select(queued.splice(0, value + 1).at(-1));
+          break;
+        case 'queueRemove':
+          if (queued[value.queueIndex]?.uri !== value.uri) throw fault('notInQueue');
+          queued.splice(value.queueIndex, 1);
+          publish();
           break;
         case 'transfer': {
           const target = targets.find(candidate => candidate.id === value);

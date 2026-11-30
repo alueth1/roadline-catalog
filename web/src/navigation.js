@@ -33,6 +33,7 @@ export function createRoute(points, maneuvers) {
     at: distances[step.begin],
     end: distances[step.end],
     instruction: step.instruction,
+    maneuver: step.maneuver,
     durationS: Math.max(0, step.durationS),
     departure: step.departure,
   }));
@@ -80,6 +81,7 @@ export function routeGuidance(route, along) {
   const instruction = next?.instruction || route.steps.at(-1).instruction;
   return {
     instruction,
+    maneuver: (next ?? route.steps.at(-1)).maneuver,
     turnDistanceM: next ? Math.max(0, next.at - along) : remainingM,
     remainingM,
     remainingS: seconds,
@@ -108,12 +110,13 @@ export function createNavigation(service, now = Date.now) {
   let along;
   let offRoute = 0;
   let lastReroute = -Infinity;
+  let waitUntil = 0;
 
   const update = info => state.publish({ ...state.get(), ...info });
 
   function syncWatch() {
     const current = state.get();
-    const watch = current.configured && (visible || Boolean(current.destination && current.status !== 'arrived'));
+    const watch = visible || Boolean(current.destination && !['arrived', 'failed'].includes(current.status));
     if (watch && !stopWatch) {
       stopWatch = service.watch(acceptFix, code => update({ gps: 'stale', gpsError: navigationErrors[code] || 'Waiting for iPhone GPS.' }));
     } else if (!watch && stopWatch) {
@@ -135,7 +138,7 @@ export function createNavigation(service, now = Date.now) {
   service.onConfigured(configured => {
     if (configured === state.get().configured) return;
     update({ configured });
-    if (configured) syncWatch();
+    if (configured || !state.get().destination) syncWatch();
     else stop();
   });
 
@@ -156,7 +159,10 @@ export function createNavigation(service, now = Date.now) {
       const current = state.get();
       if (current.gps === 'ready') updateProgress(current.fix, 0);
     } catch (error) {
-      if (request === revision) update({ status: rerouting ? 'offroute' : 'failed', error: navigationErrors[error.code] || navigationErrors.mapOffline });
+      if (request === revision) {
+        update({ status: rerouting ? 'offroute' : 'failed', error: navigationErrors[error.code] || navigationErrors.mapOffline });
+        syncWatch();
+      }
     }
   }
 
@@ -187,7 +193,8 @@ export function createNavigation(service, now = Date.now) {
     if (!validPoint(fix) || !Number.isFinite(fix.accuracyM) || fix.accuracyM < 0) return;
     if (Number.isFinite(fix.tsUnixS) && (timestamp - fix.tsUnixS * 1000 > GPS_TIMEOUT ||
       (current.fix && fix.tsUnixS < current.fix.tsUnixS))) return;
-    if (fix.tsUnixS === current.fix?.tsUnixS && fix.lat === current.fix?.lat && fix.lon === current.fix?.lon) return;
+    if (Number.isFinite(fix.tsUnixS) && fix.tsUnixS === current.fix?.tsUnixS &&
+      fix.lat === current.fix.lat && fix.lon === current.fix.lon && fix.accuracyM === current.fix.accuracyM) return;
     if (fix.accuracyM > 55) {
       offRoute = 0;
       update({ fix, gps: 'stale', gpsError: 'Waiting for a more accurate GPS fix.' });
@@ -196,7 +203,8 @@ export function createNavigation(service, now = Date.now) {
     const elapsedMs = lastGoodAt == null ? 0 : timestamp - lastGoodAt;
     lastGoodAt = timestamp;
     update({ fix, gps: 'ready', gpsError: '' });
-    if (current.route && ['navigating', 'offroute'].includes(current.status)) updateProgress(fix, elapsedMs);
+    if (current.status === 'waiting') void calculate(current.destination, fix);
+    else if (current.route && ['navigating', 'offroute'].includes(current.status)) updateProgress(fix, elapsedMs);
   }
 
   return {
@@ -206,19 +214,31 @@ export function createNavigation(service, now = Date.now) {
     tile: service.tile,
     demo: service.demo,
     start(destination) {
-      const { fix, gps } = state.get();
+      const { configured, fix, gps } = state.get();
+      if (!configured) {
+        update({ destination, route: null, guidance: null, status: 'failed', error: navigationErrors.badKey });
+        return;
+      }
       if (gps !== 'ready') {
-        update({ error: 'Wait for a precise GPS fix before starting.' });
+        revision++;
+        waitUntil = now() + 45_000;
+        update({ destination, route: null, guidance: null, status: 'waiting', error: '' });
+        syncWatch();
         return;
       }
       return calculate(destination, fix);
     },
     stop,
     setVisible(next) {
+      if (visible === next) return;
       visible = next;
       syncWatch();
     },
     tick() {
+      if (state.get().status === 'waiting' && now() >= waitUntil) {
+        update({ status: 'failed', error: state.get().gpsError || 'No precise iPhone location. Try again.' });
+        syncWatch();
+      }
       if (state.get().gps === 'ready' && now() - lastGoodAt > GPS_TIMEOUT) {
         offRoute = 0;
         update({ gps: 'stale', gpsError: 'GPS signal lost.' });

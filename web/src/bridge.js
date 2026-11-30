@@ -1,4 +1,4 @@
-import { emptyPlayback, fault, isPlaylistUri, makeSignal, validUri } from './model.js';
+import { clamp, emptyPlayback, fault, isPlaylistUri, makeSignal, validUri } from './model.js';
 import { isConnectedCall, isIncomingCall, trackCall } from './phone.js';
 
 const PAGE_SIZE = 10;
@@ -53,8 +53,12 @@ function queueItem(item, queueIndex) {
   return {
     kind: item.uri.startsWith('spotify:episode:') ? 'podcastEpisode' : 'track',
     uri: item.uri, name: item.title || 'Untitled', artist: item.artist,
-    album: item.album, durationMs: item.durationMs, queueIndex,
+    album: item.album, artId: item.artworkId ?? null, durationMs: item.durationMs, queueIndex,
   };
+}
+
+function upcomingArt(items, current) {
+  return [...new Set((items ?? []).map(item => item.artworkId).filter(id => id && id !== current))].slice(0, 2);
 }
 
 function listPage(raw, convert, offset, hasMore) {
@@ -181,7 +185,7 @@ export function translatePlayback({ state }, capabilities, now = Date.now()) {
   if (!capabilities?.gateway) return emptyPlayback('offline');
   if (capabilities.musicProvider !== 'spotify') return emptyPlayback('auth');
   if (!state) return emptyPlayback('connecting');
-  const { playback = {}, track, options, context, target } = state;
+  const { playback = {}, track, options, context, target, queue } = state;
   const uri = validUri(track?.uri) ? track.uri : null;
   const kind = uri?.startsWith('spotify:episode:') ? 'podcastEpisode' : 'track';
   return {
@@ -209,6 +213,7 @@ export function translatePlayback({ state }, capabilities, now = Date.now()) {
     repeatSupported: ['off', 'all', 'one'].includes(playback.repeat),
     queueSupported: playback.queueListAvail !== false,
     queueEditSupported: playback.queueListAvail === true,
+    upcomingArt: upcomingArt(queue, track?.artworkId),
     targetsSupported: capabilities.available?.playbackTargets === true,
     voiceSupported: capabilities.available?.voice === true,
   };
@@ -231,6 +236,8 @@ export function createBridgePlayback(client, { pollMs = 12_000 } = {}) {
   let inFlight = false;
   let refreshSoon;
   let disposed = false;
+  let currentVolume;
+  let lastVolumeRequest;
 
   function emit(event) {
     for (const listener of events) listener(event);
@@ -239,6 +246,7 @@ export function createBridgePlayback(client, { pollMs = 12_000 } = {}) {
   function offline(status) {
     latest = undefined;
     playlistName = undefined;
+    currentVolume = lastVolumeRequest = undefined;
     playback.publish(emptyPlayback(status));
   }
 
@@ -266,6 +274,9 @@ export function createBridgePlayback(client, { pollMs = 12_000 } = {}) {
 
   function accept(reply) {
     if (!capabilities?.gateway || authenticationRequired || disposed) return;
+    if (latest?.reply.state?.target?.id !== reply.state?.target?.id) {
+      currentVolume = lastVolumeRequest = undefined;
+    }
     latest = { reply, receivedAt: Date.now() };
     publishLatest();
   }
@@ -354,7 +365,13 @@ export function createBridgePlayback(client, { pollMs = 12_000 } = {}) {
         accept(reply);
       }
     }),
-    client.player.onQueueChanged(() => emit('queue')),
+    client.player.onQueueChanged(({ items } = {}) => {
+      if (items && playback.get().status === 'ready') {
+        const current = playback.get();
+        playback.publish({ ...current, upcomingArt: upcomingArt(items, current.track?.artId) });
+      }
+      emit('queue');
+    }),
     client.player.onTargetsChanged(() => emit('targets')),
     client.player.onErrorEvent(({ error }) => report(errorCode(error))),
     client.library.onErrorEvent(({ error }) => report(errorCode(error), false)),
@@ -374,6 +391,11 @@ export function createBridgePlayback(client, { pollMs = 12_000 } = {}) {
     client.asset.onReady(({ id }) => emit('art:' + id)),
     client.asset.onCleared(({ id }) => releaseArtwork(id)),
   );
+  if (client.audio.onVolumeChanged) {
+    unsubs.push(client.audio.onVolumeChanged(({ level }) => {
+      if (Number.isFinite(level) && level >= 0 && level <= 1) currentVolume = level;
+    }));
+  }
 
   const poll = setInterval(refresh, pollMs);
   void refresh();
@@ -464,9 +486,20 @@ export function createBridgePlayback(client, { pollMs = 12_000 } = {}) {
           command = client.library.favoritesSet({ item, liked: saved !== true });
         }
         break;
-      case 'volume':
+      case 'volume': {
         if (!Number.isFinite(value) || value === 0) throw fault('notSupported');
+        const targetVolume = state.target?.volumePercent;
+        const measured = currentVolume ?? (Number.isFinite(targetVolume) ? clamp(targetVolume / 100, 0, 1) : undefined);
+        if (client.audio.setVolume && capabilities?.authority?.includes('volume') && measured !== undefined) {
+          const now = Date.now();
+          const baseline = lastVolumeRequest && now - lastVolumeRequest.at < 600 ? lastVolumeRequest.level : measured;
+          const level = clamp(Math.round((baseline + Math.sign(value) * .02) * 100) / 100, 0, 1);
+          lastVolumeRequest = { at: now, level };
+          await deadline(client.audio.setVolume({ level }));
+          return Math.round(level * 100);
+        }
         return deadline(value > 0 ? client.audio.volumeUp() : client.audio.volumeDown());
+      }
       case 'play':
         if (validUri(value.uri)) {
           const context = validUri(value.contextUri) ? { contextUri: value.contextUri } : null;
@@ -522,7 +555,8 @@ export function createBridgePlayback(client, { pollMs = 12_000 } = {}) {
           if (disposed || !bytes?.length || bytes.length > 4_000_000) return null;
           const url = URL.createObjectURL(new Blob([bytes], { type: ASSET_MIME.has(mime) ? mime : 'image/jpeg' }));
           artwork.set(id, url);
-          if (artwork.size > 6) releaseArtwork(artwork.keys().next().value);
+          // Keep the visible rows plus the current and next covers within a bounded cache.
+          if (artwork.size > 14) releaseArtwork(artwork.keys().next().value);
           return url;
         }).catch(() => null).finally(() => artworkRequests.delete(id));
         artworkRequests.set(id, pending);

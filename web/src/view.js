@@ -50,9 +50,9 @@ export function playbackView(state, drive) {
           <img data-cover alt="" draggable="false" hidden>
         </div>
         <div class="song">
-          <p class="artist" title="${text(track?.artist)}">${text(track?.artist)}</p>
-          <h1 class="${song.length > 34 ? 'long-title' : ''}" title="${text(song)}">${text(song)}</h1>
           <p class="album" title="${text(subtitle)}">${text(subtitle)}</p>
+          <h1 class="${song.length > 34 ? 'long-title' : ''}" title="${text(song)}">${text(song)}</h1>
+          <p class="artist" title="${text(track?.artist)}">${text(track?.artist)}</p>
         </div>
       </div>
       <div class="timeline-track">
@@ -60,21 +60,25 @@ export function playbackView(state, drive) {
         ${canSeek ? `<input type="range" min="0" max="${duration}" step="1" value="0" aria-label="Playback position" class="scrub" data-seek>` : ''}
       </div>
       <div class="transport">
-        ${action('Shuffle' + (shuffle ? ' on' : ' off'), 'shuffle', 'shuffle', { selected: shuffle === true, disabled: !state.shuffleSupported })}
-        ${action('Previous track', 'prev', 'previous', { disabled: !ready })}
+        ${action('Shuffle' + (shuffle ? ' on' : ' off'), 'shuffle', 'shuffle', { selected: shuffle === true, disabled: !state.shuffleSupported, type: 'shuffle' })}
+        ${action('Previous track', 'prev', 'previous', { disabled: !ready, type: 'skip' })}
         ${action(playing ? 'Pause' : 'Play', playing ? 'pause' : 'play', 'toggle', { disabled: !ready, type: 'play' })}
-        ${action('Next track', 'next', 'next', { disabled: !ready })}
+        ${action('Next track', 'next', 'next', { disabled: !ready, type: 'skip' })}
         ${drive ? '' : action('Queue', 'list', 'navigate', { value: 'queue' })}
       </div>
     </section>`;
 }
 
-function row({ title, subtitle, glyph, command, index, value, end, disabled = false, readOnly = false }) {
-  return `<div class="row">
+function artImage(id) {
+  return id ? `<img data-item-art="${text(id)}" alt="" draggable="false">` : '';
+}
+
+function row({ title, subtitle, glyph, artId, queueRow, command, index, value, end, disabled = false, readOnly = false }) {
+  return `<div class="row"${queueRow ? ' data-queue-row="' + index + '"' : ''}>
     <button type="button" class="row-main" data-action="${command}" ${index != null ? `data-index="${index}"` : ''}
       ${value != null ? `data-value="${text(value)}"` : ''} data-dial ${disabled ? 'disabled' : ''}
       ${readOnly ? 'aria-disabled="true"' : ''}>
-      <span class="item-icon">${icon(glyph, 22)}</span>
+      <span class="item-icon${artId ? ' item-cover' : ''}" aria-hidden="true">${icon(glyph, 22)}${artImage(artId)}</span>
       <span class="item-copy"><strong>${text(title)}</strong>${subtitle ? `<small>${text(subtitle)}</small>` : ''}</span>
       ${disabled || readOnly ? '' : `<span class="row-chevron">${icon('chevron', 18)}</span>`}
     </button>${end || ''}</div>`;
@@ -110,7 +114,7 @@ export function playlistsView(route, state, order) {
     content = `<div class="scroll playlist-strip" aria-label="Spotify playlists">${cards.map(({ item, index }) => `
       <button type="button" class="playlist-card" data-action="item" data-index="${index}" data-dial title="${text(item.name)}">
         <span class="playlist-cover" aria-hidden="true">${icon('list', 42)}
-          ${item.artId ? `<img data-playlist-art="${text(item.artId)}" alt="" draggable="false">` : ''}
+          ${artImage(item.artId)}
         </span>
         <strong>${text(item.name)}</strong>
       </button>`).join('')}${route.error ? '<button type="button" class="chip" data-action="retry" data-dial>Retry loading playlists</button>' : ''}</div>`;
@@ -149,7 +153,8 @@ export function listView(route, data, state) {
       const disabled = isTargets && item.active;
       const glyph = isTargets ? (item.active ? 'check' : 'phone')
         : ({ folder: 'folder', playlist: 'list', album: 'album', artist: 'artist' }[item.kind] || 'note');
-      return row({ title: item.name, subtitle, glyph, command: 'item', index, end, disabled, readOnly: isQueue && !state.queueEditSupported });
+      return row({ title: item.name, subtitle, glyph, artId: (isQueue || inPlaylist) && item.artId,
+        queueRow: isQueue, command: 'item', index, end, disabled, readOnly: isQueue && !state.queueEditSupported });
     }).join('');
     if (data.hasMore) list += `<button type="button" class="chip more" data-action="more" data-dial ${data.loading ? 'disabled' : ''}>${data.loading ? 'Loading…' : data.error ? 'Retry' : 'More'}</button>`;
   }

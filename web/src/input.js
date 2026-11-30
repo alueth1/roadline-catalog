@@ -10,6 +10,7 @@ export function connectInputs(root, onInput, { device = false } = {}) {
   const held = new Map();
   const pressed = new Set();
   let start;
+  let suppressClickUntil = 0;
 
   function releaseAll() {
     for (const entry of held.values()) clearTimeout(entry.timer);
@@ -67,22 +68,36 @@ export function connectInputs(root, onInput, { device = false } = {}) {
 
   root.addEventListener('pointerdown', event => {
     if (!event.isPrimary || event.button !== 0) return;
-    if (!event.target.closest('.player') || event.target.closest('button, input')) return;
-    root.setPointerCapture(event.pointerId);
-    start = { x: event.clientX, y: event.clientY, id: event.pointerId };
+    suppressClickUntil = 0;
+    const row = event.target.closest('[data-queue-row]');
+    if (!row) {
+      if (!event.target.closest('.player') || event.target.closest('button, input')) return;
+      root.setPointerCapture(event.pointerId);
+    }
+    start = { x: event.clientX, y: event.clientY, id: event.pointerId, row };
   });
   function cancelSwipe(event) {
     if (start?.id === event.pointerId) start = null;
   }
   root.addEventListener('pointercancel', cancelSwipe);
   root.addEventListener('lostpointercapture', cancelSwipe);
+  root.addEventListener('click', event => {
+    if (event.detail > 0 && performance.now() < suppressClickUntil) {
+      event.preventDefault();
+      event.stopImmediatePropagation();
+    }
+  }, true);
   root.addEventListener('pointerup', event => {
     if (start?.id !== event.pointerId) return;
-    const dx = event.clientX - start.x;
-    const dy = event.clientY - start.y;
+    const { x, y, row } = start;
+    const dx = event.clientX - x;
+    const dy = event.clientY - y;
     start = null;
     if (Math.abs(dx) > 64 && Math.abs(dx) > Math.abs(dy) * 1.5) {
-      onInput({ type: 'swipe', direction: dx < 0 ? 1 : -1 });
+      if (row) {
+        suppressClickUntil = performance.now() + 400;
+        if (dx < 0 && row.isConnected) onInput({ type: 'queueSwipe', index: Number(row.dataset.queueRow) });
+      } else onInput({ type: 'swipe', direction: dx < 0 ? 1 : -1 });
     }
   });
 }

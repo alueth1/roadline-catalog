@@ -218,10 +218,11 @@ test('escapes metadata in the rendered playback view and disables disconnected c
 test('Now Playing uses a playlist name only when the active context is a playlist', () => {
   const state = {
     ...emptyPlayback('ready'),
-    track: { name: 'One Song', album: 'After the Turn' },
+    track: { name: 'One Song', album: 'After the Turn', artist: 'An Artist' },
     context: { uri: 'spotify:playlist:Demo', name: 'Drive & Focus' },
   };
   assert.match(playbackView(state, false), /class="album" title="Drive &amp; Focus">Drive &amp; Focus</);
+  assert.match(playbackView({ ...state, shuffle: true }, false), /Drive &amp; Focus<\/p>\s*<h1[^>]*>One Song<\/h1>\s*<p class="artist"[^>]*>An Artist/);
   for (const context of [null, { ...state.context, name: null }, { ...state.context, uri: 'spotify:album:Demo' }]) {
     assert.match(playbackView({ ...state, context }, false), /class="album" title="After the Turn">After the Turn</);
   }
@@ -268,7 +269,10 @@ test('simulated transport, save, queue and device selection are functional', asy
   await mock.controls('next');
   assert.equal(latest.track.uri, queue.items[0].uri);
   await mock.controls('enqueue', queue.items[0]);
-  assert.equal((await mock.list({ type: 'queue' })).items.at(-1).uri, queue.items[0].uri);
+  const added = (await mock.list({ type: 'queue' })).items.at(-1);
+  assert.equal(added.uri, queue.items[0].uri);
+  await mock.controls('queueRemove', added);
+  assert.ok(!(await mock.list({ type: 'queue' })).items.some(item => item.uri === added.uri));
   await mock.controls('transfer', 'speaker');
   assert.equal(latest.target.name, 'Living Room');
 });
@@ -369,6 +373,22 @@ test('forwards dial volume without an iPhone volume percentage or companion volu
   await bridge.controls('volume', 1);
   await bridge.controls('volume', -1);
   assert.deepEqual(calls, [['volumeUp'], ['volumeDown']]);
+});
+
+test('uses smaller absolute volume steps when the companion reports a level', async t => {
+  const { sdk, calls, on, emit } = fixture();
+  sdk.audio.setVolume = async payload => { calls.push(payload.level); };
+  sdk.audio.onVolumeChanged = on('volume');
+  const bridge = createBridgePlayback(sdk);
+  t.after(() => bridge.dispose());
+  let state;
+  bridge.subscribe(next => { state = next; });
+  await eventually(() => state.status === 'ready');
+  emit('volume', { level: 0.3 });
+  await bridge.controls('volume', 1);
+  await bridge.controls('volume', 1);
+  await bridge.controls('volume', -1);
+  assert.deepEqual(calls, [.32, .34, .32]);
 });
 
 test('a player sign-in failure remains visible while old player events arrive', async t => {

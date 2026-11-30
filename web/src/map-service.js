@@ -1,7 +1,7 @@
 import { fault, makeSignal } from './model.js';
 import { createRoute, validPoint } from './navigation.js';
 
-const CONFIG_KEY = 'stadia_maps_key';
+export const CONFIG_KEY = 'stadia_maps_key';
 const API = 'https://api.stadiamaps.com';
 const TILES = 'https://tiles.stadiamaps.com';
 
@@ -43,9 +43,25 @@ export function parseDrivingRoute(data) {
     begin: step.begin_shape_index,
     end: step.end_shape_index,
     instruction: step.instruction,
+    maneuver: step.type,
     durationS: step.time,
     departure: [1, 2, 3].includes(step.type),
   })));
+}
+
+export async function searchPlaces(fetchJson, query, fix) {
+  const url = new URL('/geocoding/v1/search', API);
+  url.searchParams.set('text', query);
+  url.searchParams.set('size', '5');
+  if (fix) {
+    url.searchParams.set('focus.point.lat', fix.lat);
+    url.searchParams.set('focus.point.lon', fix.lon);
+  }
+  const response = await fetchJson(url);
+  return (response.features || []).map(({ geometry, properties }) => {
+    const [lon, lat] = geometry?.coordinates ?? [];
+    return { lat, lon, name: properties?.name || properties?.label, address: properties?.label };
+  }).filter(place => place.name && validPoint(place));
 }
 
 export function createDeviceMaps(client) {
@@ -144,20 +160,7 @@ export function createDeviceMaps(client) {
         if (token) unwatch(token);
       };
     },
-    async search(query, fix) {
-      const url = new URL('/geocoding/v1/search', API);
-      url.searchParams.set('text', query);
-      url.searchParams.set('size', '5');
-      if (fix) {
-        url.searchParams.set('focus.point.lat', fix.lat);
-        url.searchParams.set('focus.point.lon', fix.lon);
-      }
-      const response = await json(url);
-      return (response.features || []).map(({ geometry, properties }) => {
-        const [lon, lat] = geometry?.coordinates ?? [];
-        return { lat, lon, name: properties?.name || properties?.label, address: properties?.label };
-      }).filter(place => place.name && validPoint(place));
-    },
+    search: (query, fix) => searchPlaces(json, query, fix),
     async route(origin, destination) {
       const point = ({ lat, lon }) => ({ lat, lon, type: 'break' });
       const payload = { locations: [point(origin), point(destination)], costing: 'auto', units: 'kilometers',

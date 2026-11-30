@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.7.0
+
+- Start a Roadline route from the BridgeThing iPhone app. Show clearer turn arrows and GPS status on the Car Thing.
+- Save a parked location with quick controls for ramp level and section. View the saved spot in Roadline's iPhone settings.
+- Move playlist or album above the song title and artist below. Enlarge the transport controls and show a dot under active Shuffle.
+- Show available covers in the queue and playlist tracks. Fetch upcoming covers early and keep the last cover visible while the next one loads.
+- Select the first item when opening Queue. Use smaller dial volume steps when the connected output reports its volume and supports absolute control.
+
 ## 0.6.0
 
 - Add a live Maps screen with place search, visual driving directions, ETA, and remaining trip time and distance.

@@ -20,15 +20,26 @@ npm install
 npm run build
 ```
 
-The build packages the device app and BridgeThing SDK in `dist/roadline-0.6.0.zip` and writes a SHA-256 checksum beside it. Spotify sign-in happens through the companion app. Roadline needs no Spotify developer credentials or environment file.
+The build packages the device app and BridgeThing SDK in `dist/roadline-0.7.0.zip` and writes a SHA-256 checksum beside it. Spotify sign-in happens through the companion app. Roadline needs no Spotify developer credentials or environment file.
 
 ## Maps
 
-1. Create an API key in the [Stadia Maps dashboard](https://client.stadiamaps.com/). A personal free plan includes the standard maps, place search, and driving directions used here.
-2. Connect to the Car Thing in the BridgeThing iPhone app. Open the installed Roadline app's settings and paste the key into **Stadia Maps API key**. Allow BridgeThing to use precise iPhone location. [BridgeThing app settings](https://bridgething.com/docs/settings-pages/)
-3. On the Car Thing, tap the map icon at the upper left of Now Playing. Search for an address or place and select it. The map follows your location and shows the next turn, estimated arrival, and remaining time and distance. A missed turn triggers a new route as soon as Roadline confirms you're off route.
+1. Install Roadline 0.7.0 and open it on the Car Thing. On your iPhone, open BridgeThing and connect to your Car Thing.
+2. Create an API key in the [Stadia Maps dashboard](https://client.stadiamaps.com/). The free personal plan covers standard maps, place search, and driving directions. In BridgeThing, open the installed Roadline app's settings. Under **Map setup**, paste the key and tap **Save**. An existing key carries over.
+3. When BridgeThing asks for location access on the iPhone, allow it and leave **Precise Location** on. If you previously denied it, go to **Settings → Privacy & Security → Location Services → BridgeThing** on the iPhone.
+4. In Roadline's settings on the iPhone, under **Directions**, search for an address or place and tap the matching result. Roadline opens Maps on the Car Thing and displays the route after it gets a precise GPS fix. You can also start a trip from the map button on Now Playing.
 
 Roadline sends destination searches and route coordinates to Stadia Maps and uses the iPhone's internet connection. The default ETA uses standard driving estimates. Tap Back to return to music during a trip. The map icon brings you back to the route, and **End route** stops navigation. In the simulator, search for **Como Park**, then use **Drive forward** or **Miss a turn** in the Maps panel.
+
+## Parking
+
+On the Car Thing, open **Maps → Parking**. Tap the ramp **Level** and **Section** if needed, then tap **Save parking**. Roadline saves the latest accurate GPS position when available. Ramp details can be saved underground without a GPS fix or a Stadia key. The device keeps the last saved spot. To view it on your iPhone, open Roadline's settings in BridgeThing while connected and look under **Saved parking**.
+
+## Queue and dial
+
+Queue opens with the first track selected. Roadline shows artwork when BridgeThing supplies it. Swipe left on a row in the simulator to remove that song. For actual Spotify playback, remove queued songs in Spotify on the iPhone. BridgeThing's player API can read and add to the queue, and exposes no remove command.
+
+The Now Playing dial requests two percentage points per tick when BridgeThing reports an output level and supports setting it. Otherwise the dial sends the existing volume-up and volume-down commands, whose step size is set by the audio output.
 
 ## Calls and messages
 

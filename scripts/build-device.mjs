@@ -33,14 +33,31 @@ const result = await build({
   legalComments: 'eof',
   write: false,
 });
+const settingsBundle = await build({
+  absWorkingDir: root,
+  entryPoints: ['web/src/settings.js'],
+  bundle: true,
+  platform: 'browser',
+  format: 'iife',
+  target: 'safari18',
+  minify: true,
+  legalComments: 'eof',
+  write: false,
+});
+const settingsHtml = (await readFile(join(root, 'web/settings.html'), 'utf8')).replace(
+  '<script type="module" src="./src/settings.js"></script>',
+  () => '<script>' + settingsBundle.outputFiles[0].text.replace(/<\/script/gi, '<\\/script') + '</script>',
+);
+if (Buffer.byteLength(settingsHtml) > 1024 * 1024) throw new Error('BridgeThing settings exceeds 1 MiB.');
 
 await mkdir(stage, { recursive: true });
 for (const file of result.outputFiles) await writeFile(file.path, file.contents);
 const html = (await readFile(join(root, 'web/index.html'), 'utf8')).replace('./src/preview.js', './app.js');
 await writeFile(join(stage, 'index.html'), html);
+await writeFile(join(stage, manifest.settings), settingsHtml);
 await copyFile(join(root, 'web/device.css'), join(stage, 'device.css'));
 await copyFile(join(root, 'manifest.json'), join(stage, 'manifest.json'));
-const files = ['index.html', 'device.css', 'manifest.json', ...result.outputFiles.map(file => basename(file.path))];
+const files = ['index.html', 'device.css', 'manifest.json', manifest.settings, ...result.outputFiles.map(file => basename(file.path))];
 const licenseFile = 'BRIDGETHING-LICENSE.txt';
 try {
   await copyFile(join(root, 'node_modules/@bridgething/client/LICENSE'), join(stage, licenseFile));

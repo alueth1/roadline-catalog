@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createDeviceMaps, parseDrivingRoute } from '../web/src/map-service.js';
 import { createNavigation, createRoute, matchRoute, routeGuidance } from '../web/src/navigation.js';
+import { createTripSync, DESTINATION, TRIP_STATUS } from '../web/src/trip-sync.js';
 
 const start = { lat: 45, lon: -93 };
 const turn = { lat: 45, lon: -92.998 };
@@ -99,6 +100,7 @@ test('reads the provider’s route and attaches the device setting as an authori
   const route = parseDrivingRoute(response);
   assert.deepEqual(route.points, [start, turn, { lat: finish.lat, lon: finish.lon }]);
   assert.equal(route.steps[0].departure, true);
+  assert.equal(routeGuidance(route, 0).maneuver, 15);
   assert.ok(route.distances.at(-1) > 0);
   const maps = createDeviceMaps(client);
   await assert.rejects(maps.route(start, finish), { code: 'badKey' });
@@ -108,4 +110,48 @@ test('reads the provider’s route and attaches the device setting as an authori
   assert.equal(requests[0].method, 'POST');
   assert.deepEqual(requests[0].headers[0], { name: 'Authorization', value: 'Stadia-Auth ' + fakeKey });
   assert.equal(JSON.parse(new TextDecoder().decode(requests[0].body)).costing, 'auto');
+});
+
+test('a destination from the phone waits for a precise fix before routing', async () => {
+  let onFix;
+  let requested = 0;
+  const navigation = createNavigation({
+    onConfigured: listener => listener(true),
+    watch(listener) { onFix = listener; return () => {}; },
+    async route() { requested++; return createRoute([start, turn, finish], stages); },
+  });
+  await navigation.start(finish);
+  assert.equal(navigation.get().status, 'waiting');
+  onFix({ ...start, accuracyM: 100 });
+  assert.equal(requested, 0);
+  onFix({ ...start, accuracyM: 8 });
+  await Promise.resolve();
+  assert.equal(requested, 1);
+  assert.equal(navigation.get().status, 'navigating');
+});
+
+test('the app ignores completed, stale, and duplicate phone destinations', async () => {
+  const timestamp = Date.now();
+  const makeCommand = (id, sentAt) => JSON.stringify({ id, sentAt, place: finish });
+  const changes = [];
+  const docs = new Map([
+    [DESTINATION, makeCommand('previous', timestamp - 2)],
+    [TRIP_STATUS, JSON.stringify({ id: 'previous', status: 'navigating' })],
+  ]);
+  let change;
+  const sync = createTripSync({
+    connectionState: 'open',
+    on() {},
+    doc: {
+      async get({ key }) { return { ok: true, response: { value: docs.get(key) } }; },
+      onChanged(listener) { change = listener; },
+    },
+  });
+  sync.onDestination(value => changes.push(value));
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(changes, []);
+  for (const value of [makeCommand('stale', timestamp - 150_000), makeCommand('new', timestamp), makeCommand('new', timestamp)]) {
+    change({ key: DESTINATION, value });
+  }
+  assert.deepEqual(changes, [{ id: 'new', place: finish }]);
 });

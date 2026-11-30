@@ -6,6 +6,7 @@ import { connectInputs } from './input.js';
 import { connectPhoneUI } from './phone.js';
 import { createNavigation } from './navigation.js';
 import { createMapsView } from './maps-view.js';
+import { PARKING, TRIP_STATUS, parseParking } from './trip-sync.js';
 import {
   brightnessView, header, listView, playbackView, playlistsView, presetChoices, presetPickerView, presetsView, settingsView,
 } from './view.js';
@@ -28,8 +29,9 @@ function makeRoute(type, extra = {}) {
 
 function playbackKey(state, route) {
   if (route === 'now') {
-    const { observedAt, positionMs, ...fields } = state;
-    return JSON.stringify(fields);
+    const { status, track, context, playing, shuffle, shuffleSupported, seekSupported } = state;
+    return JSON.stringify([status, track?.name, track?.artist, track?.album, track?.durationMs,
+      context?.uri, context?.name, playing, shuffle, shuffleSupported, seekSupported]);
   }
   return JSON.stringify([
     state.status, state.queueSupported, state.queueEditSupported, state.targetsSupported,
@@ -57,7 +59,7 @@ function artworkTint(img) {
   return color.map(value => Math.round(clamp(value * strength, 12, 213))).join(' ');
 }
 
-export function startApp(backend, { startingPresets, maps } = {}) {
+export function startApp(backend, { startingPresets, maps, tripSync } = {}) {
   const app = document.getElementById('app');
   app.innerHTML = `<div class="screen">
     <header class="screen-header"></header>
@@ -76,9 +78,15 @@ export function startApp(backend, { startingPresets, maps } = {}) {
   const clock = screen.querySelector('.clock');
   const phoneUI = connectPhoneUI(screen, backend.phone);
   const navigation = maps && createNavigation(maps);
-  const mapsView = navigation && createMapsView(navigation);
   let storage;
-  try { storage = window.localStorage; } catch { /* Settings still work for this session. */ }
+  let parking;
+  try {
+    storage = window.localStorage;
+    parking = parseParking(storage.getItem(PARKING));
+  } catch { /* Settings still work for this session. */ }
+  const mapsView = navigation && createMapsView(navigation, parking, saveParking);
+  let phoneTrip;
+  let parkingWrites = Promise.resolve();
   let prefs = readPreferences(storage, startingPresets);
   let prefRevision = 0;
   let writePrefs = Promise.resolve();
@@ -86,17 +94,38 @@ export function startApp(backend, { startingPresets, maps } = {}) {
   let stateKey = '';
   let routeHistory = [makeRoute('now')];
   let renderedRoute;
-  let playlistArtObserver;
+  let artObserver;
   let assignment;
   let brightness;
   let lastInput = Date.now();
   let messageTimeout;
   let artId;
-  let artUrl;
+  let displayedCover;
+  let displayedTint;
+  let missingArtTimer;
   let artRequest = 0;
+  let lastTrack;
+  let warmArtKey;
   let voicePhase = 'idle';
   let voiceTimer;
   const view = () => routeHistory.at(-1);
+
+  function saveParking(spot) {
+    const value = JSON.stringify(spot);
+    let savedLocally = false;
+    try {
+      storage.setItem(PARKING, value);
+      savedLocally = true;
+    } catch { /* The BridgeThing document can save it independently. */ }
+    if (savedLocally) parking = spot;
+    if (!tripSync) return Promise.resolve(savedLocally ? 'saved' : 'failed');
+    const write = parkingWrites.then(() => tripSync.set(PARKING, spot));
+    parkingWrites = write.catch(() => {});
+    return write.then(() => {
+      if (!parking || spot.savedAt >= parking.savedAt) parking = spot;
+      return 'saved';
+    }, () => savedLocally ? 'local' : 'failed');
+  }
 
   function message(value) {
     clearTimeout(messageTimeout);
@@ -193,42 +222,67 @@ export function startApp(backend, { startingPresets, maps } = {}) {
   }
 
   function displayArt() {
-    const img = main.querySelector('[data-cover]');
-    if (!img || !artUrl) return;
-    const url = artUrl;
-    img.onload = () => {
-      if (img !== main.querySelector('[data-cover]') || artUrl !== url) return;
-      img.hidden = false;
-      try { screen.style.setProperty('--art-tint', artworkTint(img)); } catch { /* Use default tint. */ }
-    };
-    img.onerror = () => { img.hidden = true; };
-    img.src = url;
+    const slot = main.querySelector('.cover');
+    if (!slot) return;
+    const image = slot.querySelector('[data-cover]');
+    if (displayedCover && image !== displayedCover) {
+      image.replaceWith(displayedCover);
+    } else if (!displayedCover) {
+      image.hidden = true;
+      image.removeAttribute('src');
+    }
+    if (displayedTint) screen.style.setProperty('--art-tint', displayedTint);
+    else screen.style.removeProperty('--art-tint');
   }
 
   async function requestArtwork(retry = false) {
     const next = state.track?.artId || null;
-    if (next === artId && !retry) return;
-    if (next !== artId) {
-      artId = next;
-      artUrl = null;
-      screen.style.removeProperty('--art-tint');
-    }
+    const track = state.track && (state.track.uri || state.track.persistentId || state.track.name);
+    if (next === artId && track === lastTrack && !retry) return;
+    artId = next;
+    lastTrack = track;
     const request = ++artRequest;
-    if (!artId) return;
-    try {
-      const url = await backend.artwork(artId);
-      if (request !== artRequest) return;
-      artUrl = url;
+    clearTimeout(missingArtTimer);
+    const clear = () => {
+      displayedCover = displayedTint = undefined;
       displayArt();
-    } catch { /* Leave the cover placeholder visible. */ }
+    };
+    if (!track) return clear();
+    if (displayedCover?.dataset.artId === next) return;
+    // Keep the previous cover on screen while the phone supplies the next one.
+    missingArtTimer = setTimeout(clear, 3000);
+    if (!next) return;
+    try {
+      const url = await backend.artwork(next);
+      if (!url || request !== artRequest) return;
+      const image = new Image();
+      image.alt = '';
+      image.draggable = false;
+      image.dataset.cover = '';
+      image.dataset.artId = next;
+      image.src = url;
+      await image.decode();
+      if (request !== artRequest) return;
+      clearTimeout(missingArtTimer);
+      displayedCover = image;
+      try { displayedTint = artworkTint(image); } catch { displayedTint = undefined; }
+      displayArt();
+    } catch { /* The timed placeholder covers missing assets. */ }
   }
 
-  async function loadPlaylistArt(img) {
+  function warmUpcoming(ids) {
+    const key = (ids ?? []).join('\n');
+    if (key === warmArtKey) return;
+    warmArtKey = key;
+    for (const id of ids ?? []) void backend.artwork(id).catch(() => {});
+  }
+
+  async function loadItemArt(img) {
     if (img.dataset.loading !== undefined || img.dataset.loaded !== undefined) return;
     img.dataset.loading = '';
     img.dataset.requested = '';
     try {
-      const url = await backend.artwork(img.dataset.playlistArt);
+      const url = await backend.artwork(img.dataset.itemArt);
       if (img.isConnected && url) {
         img.onload = () => { img.dataset.loaded = ''; };
         img.src = url;
@@ -237,16 +291,18 @@ export function startApp(backend, { startingPresets, maps } = {}) {
     finally { delete img.dataset.loading; }
   }
 
-  function observePlaylistArt(scroller) {
+  function observeItemArt(scroller) {
+    const images = scroller.querySelectorAll('[data-item-art]');
+    if (!images.length) return;
     const observer = new IntersectionObserver(entries => {
       for (const entry of entries) {
         if (!entry.isIntersecting || !entry.target.isConnected) continue;
         observer.unobserve(entry.target);
-        void loadPlaylistArt(entry.target);
+        void loadItemArt(entry.target);
       }
-    }, { root: scroller, rootMargin: '0px 50px' });
-    for (const img of scroller.querySelectorAll('[data-playlist-art]')) observer.observe(img);
-    playlistArtObserver = observer;
+    }, { root: scroller, rootMargin: '55px' });
+    for (const img of images) observer.observe(img);
+    artObserver = observer;
   }
 
   function dialItems() {
@@ -264,13 +320,16 @@ export function startApp(backend, { startingPresets, maps } = {}) {
       renderedRoute.scrollTop = oldScroller.scrollTop;
       renderedRoute.scrollLeft = oldScroller.scrollLeft;
     }
-    playlistArtObserver?.disconnect();
+    artObserver?.disconnect();
     screen.dataset.theme = prefs.theme;
     screen.dataset.night = String(prefs.night);
     phoneUI.setMessagesEnabled(prefs.messages);
     screen.classList.toggle('reduce-motion', !prefs.motion || prefs.drive);
     screen.classList.toggle('now-screen', route.type === 'now');
-    top.innerHTML = header(route, prefs, Boolean(mapsView));
+    const headerMarkup = header(route, prefs, Boolean(mapsView));
+    if (top.markup !== headerMarkup) {
+      top.innerHTML = top.markup = headerMarkup;
+    }
 
     switch (route.type) {
       case 'now':
@@ -306,7 +365,7 @@ export function startApp(backend, { startingPresets, maps } = {}) {
     if (scroller) {
       scroller.scrollTop = route.scrollTop;
       scroller.scrollLeft = route.scrollLeft;
-      if (route.type === 'library') observePlaylistArt(scroller);
+      observeItemArt(scroller);
     }
     if (searchInput !== null) {
       const input = main.querySelector('input[name="query"]');
@@ -322,7 +381,7 @@ export function startApp(backend, { startingPresets, maps } = {}) {
     const items = dialItems();
     if (items.length) {
       route.dialIndex = Math.min(route.dialIndex, items.length - 1);
-      if (route.type === 'library' && route.dialIndex < 0 && items[0].dataset.action === 'item') route.dialIndex = 0;
+      if (['library', 'queue'].includes(route.type) && route.dialIndex < 0 && items[0].dataset.action === 'item') route.dialIndex = 0;
       items[route.dialIndex]?.classList.add('dial-focus');
     }
     stateKey = playbackKey(state, route.type);
@@ -388,6 +447,7 @@ export function startApp(backend, { startingPresets, maps } = {}) {
   function back(physical = false) {
     const { type } = view();
     if (type === 'maps' && mapsView.hideKeyboard()) return;
+    if (type === 'maps' && mapsView.closeParking()) return;
     if (prefs.drive && type !== 'maps') return;
     if (type === 'queue') return go('now');
     if (physical && type === 'now') return go('library');
@@ -590,6 +650,19 @@ export function startApp(backend, { startingPresets, maps } = {}) {
       case 'swipe':
         if (route.type === 'now') void run(event.direction > 0 ? 'next' : 'previous');
         break;
+      case 'queueSwipe': {
+        const item = route.type === 'queue' && route.items[event.index];
+        if (!item || route.removing) break;
+        if (!state.queueRemoveSupported) {
+          message('Remove queued songs in Spotify on your iPhone.');
+          break;
+        }
+        route.removing = true;
+        void run('queueRemove', item).then(ok => {
+          if (ok && view() === route) return populate(route);
+        }).finally(() => { route.removing = false; });
+        break;
+      }
     }
   }
 
@@ -649,6 +722,7 @@ export function startApp(backend, { startingPresets, maps } = {}) {
     state = next;
     const route = view();
     void requestArtwork();
+    warmUpcoming(next.upcomingArt);
     if (previousStatus !== next.status && next.status !== 'ready') {
       for (const page of routeHistory) {
         page.request++;
@@ -690,15 +764,50 @@ export function startApp(backend, { startingPresets, maps } = {}) {
     if (voicePhase === 'listening' || voicePhase === 'starting') void backend.voice?.('cancel').catch(() => {});
   });
   backend.listen?.(event => {
-    if (event === 'art:' + artId && !artUrl) void requestArtwork(true);
+    if (event === 'art:' + artId && displayedCover?.dataset.artId !== artId) void requestArtwork(true);
     const route = view();
-    if (event.startsWith('art:') && route.type === 'library') {
-      for (const img of main.querySelectorAll('[data-playlist-art][data-requested]')) {
-        if (event === 'art:' + img.dataset.playlistArt) void loadPlaylistArt(img);
+    if (event.startsWith('art:')) {
+      for (const img of main.querySelectorAll('[data-item-art][data-requested]')) {
+        if (event === 'art:' + img.dataset.itemArt) void loadItemArt(img);
       }
     }
     if (event === route.type && ['queue', 'targets', 'liked'].includes(event) && !route.loading) void populate();
   });
+  if (tripSync && navigation) {
+    tripSync.onConnect(async () => {
+      try {
+        const stored = parseParking(await tripSync.get(PARKING));
+        if (stored && (!parking || stored.savedAt > parking.savedAt)) {
+          parking = stored;
+          mapsView.setParking(stored);
+        } else if (parking && (!stored || stored.savedAt < parking.savedAt)) {
+          parkingWrites = parkingWrites.then(() => tripSync.set(PARKING, parking)).catch(() => {});
+        }
+      } catch { /* The device keeps its most recent local spot. */ }
+    });
+    const receipt = (id, status, message) => void tripSync.set(TRIP_STATUS, { id, status, message }).catch(() => {});
+    navigation.subscribe(({ destination, status, error, gpsError }) => {
+      if (!phoneTrip) return;
+      const trip = phoneTrip;
+      const complete = ['navigating', 'arrived', 'failed'].includes(status);
+      if (destination === trip.place && (complete || status === 'waiting') && trip.status !== status) {
+        trip.status = status;
+        if (complete) phoneTrip = undefined;
+        const message = status === 'failed' ? error : status === 'waiting' ? gpsError || 'Waiting for precise iPhone location.' : 'Route on the Car Thing.';
+        receipt(trip.id, complete ? status : 'pending', message);
+      } else if (destination !== trip.place) {
+        phoneTrip = undefined;
+        receipt(trip.id, 'cancelled', 'Route cancelled on the Car Thing.');
+      }
+    });
+    tripSync.onDestination(trip => {
+      mapsView.hideKeyboard();
+      mapsView.closeParking();
+      if (view().type !== 'maps') go('maps');
+      phoneTrip = trip;
+      void navigation.start(trip.place);
+    });
+  }
   backend.loadPreferences?.().then(value => {
     if (value && !prefRevision) {
       prefs = readPreferences({ getItem: () => value }, startingPresets);

@@ -18,7 +18,7 @@ npm install
 npm run build
 ```
 
-The build packages the device app and BridgeThing SDK in `dist/roadline-0.3.0.zip` and writes a SHA-256 checksum beside it. Spotify sign-in happens through the companion app. Roadline needs no Spotify developer credentials or environment file.
+The build packages the device app and BridgeThing SDK in `dist/roadline-0.3.1.zip` and writes a SHA-256 checksum beside it. Spotify sign-in happens through the companion app. Roadline needs no Spotify developer credentials or environment file.
 
 The simulator and device use the same interface. The simulator uses `web/src/mock.js` for sample playback, and the device uses `web/src/bridge.js` for the BridgeThing connection. The input mapping is in `web/src/input.js`.
 

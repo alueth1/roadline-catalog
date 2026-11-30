@@ -20,7 +20,8 @@ export function connectInputs(root, onInput, { device = false } = {}) {
   window.addEventListener('blur', releaseAll);
   window.addEventListener('keydown', event => {
     const typing = event.target.closest?.('input, textarea, select, [contenteditable="true"]');
-    if (typing && event.key !== 'Escape') return;
+    const back = backKeys.includes(event.key) && (!typing || event.key !== 'Backspace');
+    if (typing && !back) return;
     const key = event.code || event.key;
     const preset = presetKeys.get(key);
     if (preset !== undefined) {
@@ -36,7 +37,7 @@ export function connectInputs(root, onInput, { device = false } = {}) {
     } else if (turnKeys[event.key]) {
       event.preventDefault();
       onInput({ type: 'rotate', direction: turnKeys[event.key] });
-    } else if (backKeys.includes(event.key)) {
+    } else if (back) {
       event.preventDefault();
       if (!event.repeat) onInput({ type: 'back' });
     } else if (event.key === 'Enter' && (device || !event.target.closest?.('button, a'))) {

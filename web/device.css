@@ -56,14 +56,11 @@ button:focus-visible, input:focus-visible, .dial-focus {
 .screen-header {
   min-width: 0;
   display: flex;
-  justify-content: space-between;
+  justify-content: flex-end;
   align-items: center;
   gap: 14px;
 }
 
-.header-tools { display: flex; align-items: center; gap: 4px; }
-.voice-key { touch-action: manipulation; }
-.voice-key[aria-pressed="true"] { color: var(--accent); background: rgb(255 255 255 / .14); }
 .key {
   display: grid;
   place-items: center;
@@ -133,7 +130,7 @@ main { min-height: 0; min-width: 0; }
 .timeline-fill { background: var(--accent); height: 100%; width: 0; border-radius: inherit; }
 .scrub { opacity: 0; position: absolute; width: 100%; height: 36px; margin: 0; inset: -16px 0 auto; cursor: pointer; }
 .scrub:focus-visible { opacity: 1; outline: none; accent-color: var(--accent); }
-.transport { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; padding-top: 11px; }
+.transport { display: grid; grid-auto-columns: minmax(0, 1fr); grid-auto-flow: column; gap: 8px; padding-top: 11px; }
 .transport .key { width: 100%; height: 64px; color: var(--ink); }
 .transport .key svg { width: 31px; height: 31px; }
 .transport .play svg { width: 39px; height: 39px; }

@@ -12,6 +12,7 @@ const titles = {
   recent: 'Recently played', search: 'Search', targets: 'Playback devices',
 };
 const listTypes = ['library', 'browse', 'queue', 'liked', 'recent', 'search', 'targets'];
+const libraryViews = ['library', 'browse', 'liked', 'search'];
 const playerCommands = ['toggle', 'next', 'previous', 'shuffle', 'repeat', 'favorite'];
 const browsableKinds = ['playlist', 'album', 'artist', 'show'];
 
@@ -97,10 +98,12 @@ export function startApp(backend, { startingPresets } = {}) {
   }
 
   function drawVoice() {
-    const button = top.querySelector('[data-action="voice"]');
+    const button = main.querySelector('[data-action="voice"]');
     const listening = voicePhase === 'listening';
-    button?.setAttribute('aria-pressed', String(listening));
-    button?.setAttribute('aria-label', listening ? 'Finish speaking' : 'Voice control');
+    if (button) {
+      button.setAttribute('aria-pressed', String(listening));
+      button.querySelector('strong').textContent = listening ? 'Finish speaking' : 'Press to talk';
+    }
     voiceStatus.hidden = voicePhase === 'idle';
     voiceStatus.textContent = { starting: 'Starting mic…', listening: 'Listening…', thinking: 'Working…' }[voicePhase] || '';
   }
@@ -228,7 +231,6 @@ export function startApp(backend, { startingPresets } = {}) {
     screen.classList.toggle('reduce-motion', !prefs.motion || prefs.drive);
     screen.classList.toggle('now-screen', route.type === 'now');
     top.innerHTML = header(route, prefs.drive);
-    drawVoice();
 
     switch (route.type) {
       case 'now':
@@ -252,6 +254,7 @@ export function startApp(backend, { startingPresets } = {}) {
         main.innerHTML = listView(route, route, state);
         break;
     }
+    drawVoice();
     const scroller = main.querySelector('.scroll');
     if (scroller) scroller.scrollTop = route.scroll;
     if (searchInput !== null) {
@@ -322,8 +325,14 @@ export function startApp(backend, { startingPresets } = {}) {
     if (['settings', 'brightness'].includes(type)) void updateBrightness();
   }
 
-  function back() {
+  function back(physical = false) {
     if (prefs.drive) return;
+    const { type } = view();
+    if (physical && type === 'now') return go('library');
+    if (physical && libraryViews.includes(type)) {
+      assignment = null;
+      return go('now');
+    }
     if (view().type === 'library' && assignment != null) assignment = null;
     if (routeHistory.length > 1) routeHistory.pop();
     dialIndex = -1;
@@ -463,7 +472,6 @@ export function startApp(backend, { startingPresets } = {}) {
       case 'night': updatePrefs({ night: !prefs.night }); break;
       case 'voice': void toggleVoice(); break;
       case 'motion': updatePrefs({ motion: !prefs.motion }); break;
-      case 'dial': updatePrefs({ dial: prefs.dial === 'volume' ? 'track' : 'volume' }); break;
       case 'clock': updatePrefs({ clockAfter: { 0: 60_000, 60000: 300_000, 300000: 0 }[prefs.clockAfter] }); break;
       case 'presetPicker': go('presetPicker', { index: Number(value), candidate: contextPreset(state) }); break;
       case 'assignCandidate': assign(route.index, route.candidate); back(); break;
@@ -486,15 +494,15 @@ export function startApp(backend, { startingPresets } = {}) {
     if (sleeping) return;
     switch (event.type) {
       case 'rotate':
-        if (view().type === 'now') {
-          if (state.status !== 'ready') break;
-          if (prefs.dial === 'track') void run(event.direction > 0 ? 'next' : 'previous');
-          else if (state.volumeSupported) void run('volume', event.direction);
+        if (['now', 'queue'].includes(view().type)) {
+          if (state.volumeSupported) void run('volume', event.direction);
         } else {
           const items = dialItems();
           if (!items.length) break;
           items[dialIndex]?.classList.remove('dial-focus');
-          dialIndex = clamp(dialIndex + event.direction, 0, items.length - 1);
+          const firstRow = dialIndex < 0 && event.direction > 0 && libraryViews.includes(view().type)
+            ? items.findIndex(item => item.dataset.action === 'item') : -1;
+          dialIndex = firstRow >= 0 ? firstRow : clamp(dialIndex + event.direction, 0, items.length - 1);
           const selected = items[dialIndex];
           selected.classList.add('dial-focus');
           selected.focus({ preventScroll: true });
@@ -505,7 +513,7 @@ export function startApp(backend, { startingPresets } = {}) {
         if (view().type === 'now') void run('toggle');
         else (dialItems()[dialIndex] ?? dialItems()[0])?.click();
         break;
-      case 'back': back(); break;
+      case 'back': back(true); break;
       case 'preset': usePreset(event.index); break;
       case 'hold': usePreset(event.index, true); break;
       case 'swipe': void run(event.direction > 0 ? 'next' : 'previous'); break;

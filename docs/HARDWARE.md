@@ -36,12 +36,12 @@ BridgeThing's stable release reviewed was **0.17.1 + image 0.2.6**. On a unit al
 
 | Test | Expected result |
 | --- | --- |
-| Screen and touch | The app fills the landscape display. Tap transport, Queue, Library, and Settings. Scroll a library list and swipe across Now Playing artwork. |
-| Dial and Back | Turning the dial highlights a library item. Pressing the dial selects it. Back returns to the prior screen. On Now Playing, test the selected volume or track behavior. |
+| Screen and touch | Tap the playback controls, Queue, and Settings. Use Back to open Library. Scroll a library list and swipe across Now Playing artwork. |
+| Dial and Back | The physical Back button switches between Now Playing and Library, including from a library subpage. The dial highlights items in Library and adjusts volume on Now Playing and Queue. Press the dial to select a highlighted library item. |
 | Presets | Tap all four buttons. Hold a button to assign a highlighted item or current named context, then restart and confirm it persists. |
 | Locked iPhone and restart | Turn the Car Thing off and back on with the iPhone locked. Repeat with the companion in the background and the car audio connected. |
 | Connection and Spotify session loss | Drop the Bluetooth or network connection briefly. The display should clear live artwork and track data. Restore the connection and confirm the latest track appears. Complete a fresh Spotify sign-in in the companion if needed. |
-| Brightness and microphone | Test automatic brightness in BridgeThing. Tap the mic in Roadline, say “next track” once listening starts, then tap again to finish. Test “show queue” to check Roadline's voice navigation. |
+| Brightness and microphone | Test automatic brightness in BridgeThing. In Roadline, open Settings and select Voice control. Say "next track" once listening starts, then tap again to finish. Test "show queue" to check Roadline's voice navigation. |
 | Car audio | While parked, test play, pause, skip, and unplugging the Car Thing. Audio should stay on the iPhone or car route. |
 
 ## Troubleshooting
@@ -51,7 +51,7 @@ BridgeThing's stable release reviewed was **0.17.1 + image 0.2.6**. On a unit al
 | **Use Adapter** screen when connected to a PC | The screen confirms the device is getting power. To check whether it boots normally, use the included USB-A to USB-C cable and original car adapter in a working 12 V outlet while parked. Check Device Manager with the Car Thing connected directly to Windows to verify USB detection. [Spotify power instructions](https://documents.cdn.ifixit.com/JAXvRZkdchKhj3mT.pdf#page=11) |
 | Phone won't pair | Enable Bluetooth, foreground the companion app, and make the Car Thing discoverable. If the bond is stuck, forget it on both devices and pair again. |
 | Stale or missing title | Start a track in Spotify and verify BridgeThing's own player. Roadline reads the same service. |
-| Dial doesn't change volume | In Roadline, check **Settings → Dial on Now Playing → Volume**. Play a song through the iPhone speaker and test the dial on Now Playing. Then repeat with your car connected. The car may control the volume on its own audio route. |
+| Dial doesn't change volume | Play a song through the iPhone speaker and test the dial on Now Playing or Queue. Then repeat with your car connected. The car may control the volume on its own audio route. |
 | Wrong hardware buttons | The current mapping consumes arrows or wheel events, Enter, F1–F4 and common Back keys. The actual events from your device's firmware still need checking. |
 | App installation fails | Check the HTTPS source, cross-origin header, ZIP checksum, and installed BridgeThing version. |
 | Simulator won't load | Open `dist/Roadline-Simulator.html` in Chrome or Edge. If using the development server, keep the terminal running and open the URL it prints. Set `$env:ROADLINE_PORT=4181` before restarting if port 4180 is occupied. |

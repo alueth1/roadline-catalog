@@ -1,4 +1,4 @@
-export const VERSION = '0.3.0';
+export const VERSION = '0.3.1';
 export const STATUS = Object.freeze({
   connecting: 'Connecting',
   offline: 'iPhone disconnected',
@@ -76,7 +76,6 @@ export function readPreferences(storage, startingPresets = STARTING_PRESETS) {
     night: data?.night === true,
     motion: data?.motion !== false,
     drive: data?.drive === true,
-    dial: data?.dial === 'track' ? 'track' : 'volume',
     clockAfter: [0, 60_000, 300_000].includes(data?.clockAfter) ? data.clockAfter : 0,
     presets: Array.isArray(data?.presets)
       ? Array.from({ length: 4 }, (_, index) => sanitizePreset(data.presets[index]))

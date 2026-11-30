@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.3.1
+
+- Keep only Settings in the Now Playing header and place Queue after Next Track. Move push-to-talk into Settings.
+- Use the physical Back button to switch between Now Playing and Library. The dial scrolls Library and controls volume on Now Playing and Queue.
+
 ## 0.3.0
 
 - Put the cover on the left, with artist, track, and album on the right and four transport controls below.

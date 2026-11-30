@@ -23,18 +23,8 @@ export const presetChoices = [
 ];
 
 export function header(route, drive) {
-  const active = ['library', 'browse', 'liked', 'search'].includes(route.type) ? 'library'
-    : route.type === 'recent' ? 'queue' : route.type;
-  const nav = (label, glyph, destination) => action(label, glyph, 'navigate', {
-    value: destination, selected: active === destination,
-  });
-  return `
-    ${action('Voice control', 'mic', 'voice', { type: 'voice-key' })}
-    <nav class="header-tools" aria-label="Views">
-      ${drive ? action('Exit Driving Mode', 'drive', 'drive', { selected: true })
-        : `${nav('Now Playing', 'brand', 'now')}${nav('Library', 'library', 'library')}
-           ${nav('Queue', 'list', 'queue')}${nav('Settings', 'settings', 'settings')}`}
-    </nav>`;
+  return drive ? action('Exit Driving Mode', 'settings', 'drive')
+    : action('Settings', 'settings', 'navigate', { value: 'settings', selected: route.type === 'settings' });
 }
 
 export function playbackView(state, drive) {
@@ -69,6 +59,7 @@ export function playbackView(state, drive) {
         ${action('Previous track', 'prev', 'previous', { disabled: !ready })}
         ${action(playing ? 'Pause' : 'Play', playing ? 'pause' : 'play', 'toggle', { disabled: !ready, type: 'play' })}
         ${action('Next track', 'next', 'next', { disabled: !ready })}
+        ${drive ? '' : action('Queue', 'list', 'navigate', { value: 'queue' })}
       </div>
     </section>`;
 }
@@ -136,7 +127,7 @@ export function listView(route, data, state) {
     }).join('');
     if (data.hasMore) list += `<button type="button" class="chip more" data-action="more" data-dial ${data.loading ? 'disabled' : ''}>${data.loading ? 'Loading…' : data.error ? 'Retry' : 'More'}</button>`;
   }
-  return `<section class="page">${heading(route.title, '', extras, !isRoot && !isQueue)}${form}${collections}<div class="scroll">${list}</div></section>`;
+  return `<section class="page">${heading(route.title, '', extras)}${form}${collections}<div class="scroll">${list}</div></section>`;
 }
 
 function setting(label, value, command, arg) {
@@ -147,12 +138,12 @@ function setting(label, value, command, arg) {
 
 export function settingsView(prefs, state, brightness) {
   const value = brightness ? (brightness.mode === 'auto' ? 'Auto' : Math.round(brightness.level * 100) + '%') : 'Unavailable';
-  return `<section class="page">${heading('Settings', '', '', false)}<div class="scroll settings-list">
+  return `<section class="page">${heading('Settings')}<div class="scroll settings-list">
     ${setting('Night Mode', prefs.night ? 'On' : 'Off', 'night')}
     ${setting('Brightness', value, 'navigate', 'brightness')}
     ${setting('Animations', prefs.motion ? 'On' : 'Reduced', 'motion')}
     ${setting('Clock when paused', { 0: 'Off', 60000: 'After 1 min', 300000: 'After 5 min' }[prefs.clockAfter], 'clock')}
-    ${setting('Dial on Now Playing', prefs.dial === 'volume' ? 'Volume' : 'Tracks', 'dial')}
+    ${setting('Voice control', 'Press to talk', 'voice')}
     ${setting('Presets', '', 'navigate', 'presets')}
     ${setting('Driving Mode', 'Off', 'drive')}
     ${state.track?.canSave ? setting('Liked Songs', state.track.saved ? 'Remove current song' : 'Save current song', 'favorite') : ''}

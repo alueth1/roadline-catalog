@@ -490,7 +490,17 @@ export function createBridgePlayback(client, { pollMs = 12_000 } = {}) {
 
   return {
     subscribe: playback.subscribe,
-    phone,
+    phone: {
+      ...phone,
+      async playMessageSound() {
+        if (!capabilities?.gateway || disposed) return;
+        const name = capabilities.audio?.earcons?.find(name => /^(?:notification|message|chime|ping|ding)(?:[-_ ]?tone)?$/i.test(name));
+        if (name) return deadline(client.audio.earcon({ name }));
+        if (capabilities.available?.audioTts) {
+          return deadline(client.audio.tts({ id: 'roadline-message-' + Date.now(), text: 'Message' }));
+        }
+      },
+    },
     listenForErrors(listener) {
       errors.add(listener);
       return () => errors.delete(listener);

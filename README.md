@@ -20,11 +20,19 @@ npm install
 npm run build
 ```
 
-The build packages the device app and BridgeThing SDK in `dist/roadline-0.5.0.zip` and writes a SHA-256 checksum beside it. Spotify sign-in happens through the companion app. Roadline needs no Spotify developer credentials or environment file.
+The build packages the device app and BridgeThing SDK in `dist/roadline-0.6.0.zip` and writes a SHA-256 checksum beside it. Spotify sign-in happens through the companion app. Roadline needs no Spotify developer credentials or environment file.
+
+## Maps
+
+1. Create an API key in the [Stadia Maps dashboard](https://client.stadiamaps.com/). A personal free plan includes the standard maps, place search, and driving directions used here.
+2. Connect to the Car Thing in the BridgeThing iPhone app. Open the installed Roadline app's settings and paste the key into **Stadia Maps API key**. Allow BridgeThing to use precise iPhone location. [BridgeThing app settings](https://bridgething.com/docs/settings-pages/)
+3. On the Car Thing, tap the map icon at the upper left of Now Playing. Search for an address or place and select it. The map follows your location and shows the next turn, estimated arrival, and remaining time and distance. A missed turn triggers a new route as soon as Roadline confirms you're off route.
+
+Roadline sends destination searches and route coordinates to Stadia Maps and uses the iPhone's internet connection. The default ETA uses standard driving estimates. Tap Back to return to music during a trip. The map icon brings you back to the route, and **End route** stops navigation. In the simulator, search for **Como Park**, then use **Drive forward** or **Miss a turn** in the Maps panel.
 
 ## Calls and messages
 
-When Roadline is open, incoming calls show the caller and Accept and Decline buttons. Once connected, the screen shows the call duration and End call. BridgeThing supplies the caller name or number. Roadline uses initials when it has a name. Texts and iMessages show a brief banner with the information iOS shares. Use **Settings → Message banners** to turn banners off. In the simulator, use the **Phone** panel to try a message, incoming call, or remote hang-up.
+When Roadline is open, incoming calls show the caller on the left and Accept and Decline on the right. Once connected, the right side shows the duration and End call. BridgeThing supplies the caller name or number. Roadline uses initials when it has a name. Texts and iMessages show a brief banner with the information iOS shares. The BridgeThing companion plays a notification tone if available or says “Message” if speech is available. BridgeThing can lower audio it streams during the alert. Use **Settings → Message banners** to turn off the banners and their sound. In the simulator, use the **Phone** panel to try a message, incoming call, or remote hang-up.
 
 The simulator and device use the same interface. The simulator uses `web/src/mock.js` for sample playback, and the device uses `web/src/bridge.js` for the BridgeThing connection. The input mapping is in `web/src/input.js`.
 

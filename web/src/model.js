@@ -1,4 +1,4 @@
-export const VERSION = '0.5.0';
+export const VERSION = '0.6.0';
 export const STATUS = Object.freeze({
   connecting: 'Connecting',
   offline: 'iPhone disconnected',

@@ -31,18 +31,22 @@ function callMarkup(call, waiting, canAnswerWaiting, pending) {
   const initials = call.displayName?.match(/\p{L}+[\p{L}\p{M}]*/gu)?.slice(0, 2).map(word => Array.from(word)[0]).join('').toUpperCase();
   const label = incoming ? (waiting ? 'Call waiting' : 'Incoming call')
     : ({ active: 'Ongoing call', held: 'On hold', disconnecting: 'Ending call' }[call.status] ?? 'Calling…');
-  const button = (action, title, glyph, disabled = pending) => `<button type="button" class="call-button ${action}"
-    data-call-action="${action}" ${disabled ? 'disabled' : ''}>${icon(glyph, 28)}<span>${title}</span></button>`;
+  const button = (action, title, glyph, disabled = pending) => `<button type="button" class="call-button filled ${action}"
+    data-call-action="${action}" ${disabled ? 'disabled' : ''}>${icon(glyph, 36)}<span>${title}</span></button>`;
 
   return `<div class="call-card">
-    <p class="call-label" id="call-label">${label}</p>
-    <div class="call-avatar" aria-hidden="true">${initials ? text(initials) : icon('handset', 48)}</div>
-    <h1 id="caller-name" title="${text(name)}">${text(name)}</h1>
-    ${call.connectedAt == null ? '' : '<span class="call-duration" aria-label="Call duration"></span>'}
-    <div class="call-buttons">${incoming ? button('decline', 'Decline', 'hangup') +
-      button('answer', 'Accept', 'handset', pending || (waiting && !canAnswerWaiting))
-      : button('end', 'End call', 'hangup', pending || call.status === 'disconnecting')}</div>
-    <p class="call-feedback" role="status"></p>
+    <div class="call-identity">
+      <p class="call-label" id="call-label">${label}</p>
+      <div class="call-avatar" aria-hidden="true">${initials ? text(initials) : icon('handset', 68)}</div>
+      <h1 id="caller-name" title="${text(name)}">${text(name)}</h1>
+    </div>
+    <div class="call-controls">
+      ${call.connectedAt == null ? '' : '<span class="call-duration" aria-label="Call duration"></span>'}
+      <div class="call-buttons">${incoming ? button('answer', 'Accept', 'handset', pending || (waiting && !canAnswerWaiting)) +
+        button('decline', 'Decline', 'hangup')
+        : button('end', 'End call', 'hangup', pending || call.status === 'disconnecting')}</div>
+      <p class="call-feedback" role="status"></p>
+    </div>
   </div>`;
 }
 
@@ -59,6 +63,7 @@ export function connectPhoneUI(screen, phone) {
   let priorFocus;
   let notice;
   let noticeTimeout;
+  let lastSoundAt = 0;
   let messagesEnabled = true;
 
   function drawDuration() {
@@ -72,9 +77,9 @@ export function connectPhoneUI(screen, phone) {
       banner.replaceChildren();
       return;
     }
-    banner.innerHTML = `<span class="message-icon">${icon('message', 29)}</span>
+    banner.innerHTML = `<span class="message-icon">${icon('message', 39)}</span>
       <div class="message-copy" role="status"><strong>${text(notice.title)}</strong><p>${text(notice.body)}</p></div>
-      <button type="button" class="key" aria-label="Dismiss message">${icon('close', 20)}</button>`;
+      <button type="button" class="key" aria-label="Dismiss message">${icon('close', 26)}</button>`;
   }
 
   function clearBanner() {
@@ -150,12 +155,17 @@ export function connectPhoneUI(screen, phone) {
       if (notice?.id === notification.id) clearBanner();
       return;
     }
-    if (notice?.id !== next.id || event === 'posted') {
+    const newMessage = notice?.id !== next.id && event === 'posted';
+    if (newMessage) {
       clearTimeout(noticeTimeout);
       noticeTimeout = setTimeout(clearBanner, 8000);
     }
     notice = next;
     drawBanner();
+    if (newMessage && !call && Date.now() - lastSoundAt >= 1500) {
+      lastSoundAt = Date.now();
+      void phone.playMessageSound?.().catch(() => {});
+    }
   });
   banner.addEventListener('click', event => {
     if (event.target.closest('button')) clearBanner();

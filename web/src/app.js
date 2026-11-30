@@ -4,6 +4,8 @@ import {
 } from './model.js';
 import { connectInputs } from './input.js';
 import { connectPhoneUI } from './phone.js';
+import { createNavigation } from './navigation.js';
+import { createMapsView } from './maps-view.js';
 import {
   brightnessView, header, listView, playbackView, playlistsView, presetChoices, presetPickerView, presetsView, settingsView,
 } from './view.js';
@@ -55,7 +57,7 @@ function artworkTint(img) {
   return color.map(value => Math.round(clamp(value * strength, 12, 213))).join(' ');
 }
 
-export function startApp(backend, { startingPresets } = {}) {
+export function startApp(backend, { startingPresets, maps } = {}) {
   const app = document.getElementById('app');
   app.innerHTML = `<div class="screen">
     <header class="screen-header"></header>
@@ -73,6 +75,8 @@ export function startApp(backend, { startingPresets } = {}) {
   const voiceStatus = screen.querySelector('.voice-status');
   const clock = screen.querySelector('.clock');
   const phoneUI = connectPhoneUI(screen, backend.phone);
+  const navigation = maps && createNavigation(maps);
+  const mapsView = navigation && createMapsView(navigation);
   let storage;
   try { storage = window.localStorage; } catch { /* Settings still work for this session. */ }
   let prefs = readPreferences(storage, startingPresets);
@@ -266,13 +270,17 @@ export function startApp(backend, { startingPresets } = {}) {
     phoneUI.setMessagesEnabled(prefs.messages);
     screen.classList.toggle('reduce-motion', !prefs.motion || prefs.drive);
     screen.classList.toggle('now-screen', route.type === 'now');
-    top.innerHTML = header(route, prefs);
+    top.innerHTML = header(route, prefs, Boolean(mapsView));
 
     switch (route.type) {
       case 'now':
         main.innerHTML = playbackView(state, prefs.drive);
         displayArt();
         drawPosition();
+        break;
+      case 'maps':
+        if (main.firstElementChild !== mapsView.element) main.replaceChildren(mapsView.element);
+        mapsView.redraw();
         break;
       case 'library':
         main.innerHTML = playlistsView(route, state, prefs.playlistOrder);
@@ -319,6 +327,7 @@ export function startApp(backend, { startingPresets } = {}) {
     }
     stateKey = playbackKey(state, route.type);
     renderedRoute = route;
+    navigation?.setVisible(route.type === 'maps');
     updateClock();
   }
 
@@ -368,7 +377,7 @@ export function startApp(backend, { startingPresets } = {}) {
   }
 
   function go(type, extra) {
-    if (prefs.drive && type !== 'now') return;
+    if ((type === 'maps' && !mapsView) || (prefs.drive && !['now', 'maps'].includes(type))) return;
     if (type === 'now') routeHistory = [makeRoute('now')];
     else if (type !== view().type || extra) routeHistory = [...routeHistory.slice(-15), makeRoute(type, extra)];
     render();
@@ -377,8 +386,9 @@ export function startApp(backend, { startingPresets } = {}) {
   }
 
   function back(physical = false) {
-    if (prefs.drive) return;
     const { type } = view();
+    if (type === 'maps' && mapsView.hideKeyboard()) return;
+    if (prefs.drive && type !== 'maps') return;
     if (type === 'queue') return go('now');
     if (physical && type === 'now') return go('library');
     if (physical && libraryViews.includes(type)) {
@@ -675,6 +685,8 @@ export function startApp(backend, { startingPresets } = {}) {
     }
   });
   window.addEventListener('pagehide', () => {
+    navigation?.setVisible(false);
+    navigation?.stop();
     if (voicePhase === 'listening' || voicePhase === 'starting') void backend.voice?.('cancel').catch(() => {});
   });
   backend.listen?.(event => {
@@ -699,6 +711,7 @@ export function startApp(backend, { startingPresets } = {}) {
   setInterval(() => {
     updateClock();
     phoneUI.drawDuration();
+    navigation?.tick();
   }, 1000);
   return { input };
 }

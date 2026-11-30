@@ -50,7 +50,7 @@ const catalog = {
         size: zip.length,
         sha256: createHash('sha256').update(zip).digest('hex'),
       },
-      permissions: [],
+      permissions: manifest.permissions ?? [],
       min_libbridgething_version: '0.17.0',
       changelog,
     }],

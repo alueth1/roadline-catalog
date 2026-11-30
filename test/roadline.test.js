@@ -105,6 +105,31 @@ test('starts the call timer at answer and restores it for a call already in prog
   assert.equal(trackCall({ status: 'active', startedAtUnixS: 100 }, undefined, 130_000).connectedAt, 100_000);
 });
 
+test('announces messages with a supported notification tone or speech', async t => {
+  const { sdk, setCaps } = fixture();
+  const alerts = [];
+  sdk.audio.earcon = async payload => { alerts.push(['tone', payload]); };
+  sdk.audio.tts = async payload => { alerts.push(['speech', payload]); };
+  const bridge = createBridgePlayback(sdk);
+  t.after(() => bridge.dispose());
+
+  setCaps({ ...capabilities, audio: { earcons: ['error', 'notification'] } });
+  await bridge.phone.playMessageSound();
+  assert.deepEqual(alerts, [['tone', { name: 'notification' }]]);
+
+  setCaps({ ...capabilities, audio: { earcons: ['error'] }, available: { audioTts: true } });
+  await bridge.phone.playMessageSound();
+  assert.equal(alerts[1][0], 'speech');
+  assert.equal(alerts[1][1].text, 'Message');
+  assert.match(alerts[1][1].id, /^roadline-message-\d+$/);
+
+  setCaps(capabilities);
+  await bridge.phone.playMessageSound();
+  setCaps({ ...capabilities, gateway: null, available: { audioTts: true } });
+  await bridge.phone.playMessageSound();
+  assert.equal(alerts.length, 2);
+});
+
 test('BridgeThing routes call actions independently of Spotify and retains newer call events during a snapshot', async t => {
   const { sdk, emit, on, setCaps } = fixture();
   const commands = [];

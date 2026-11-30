@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.6.0
+
+- Add a live Maps screen with place search, visual driving directions, ETA, and remaining trip time and distance.
+- Recalculate directions after a missed turn using the iPhone's GPS. Navigation continues when returning to Now Playing.
+- Use a personal Stadia Maps key from the BridgeThing companion for live maps and routes. The simulator includes a sample trip with a missed-turn control.
+
+## 0.5.1
+
+- Enlarge Messages banners, with room for three lines of the preview.
+- Play a short message alert through BridgeThing when the companion supports a tone or speech.
+- Move the caller's name and avatar to the left and use larger call controls and duration on the right.
+
 ## 0.5.0
 
 - Show incoming calls with the caller's name and Accept and Decline buttons. Show the duration and an End call button during an ongoing call.

@@ -16,6 +16,7 @@ panel.addEventListener('click', event => {
   if (data?.input) send(data.input);
   if (data?.rotate) send('rotate', { direction: Number(data.rotate) });
   if (data?.phone) send('phone', { value: data.phone });
+  if (data?.maps) send('maps', { value: data.maps });
 });
 
 for (const button of panel.querySelectorAll('[data-preset]')) {

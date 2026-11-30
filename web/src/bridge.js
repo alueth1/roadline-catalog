@@ -1,4 +1,5 @@
 import { emptyPlayback, fault, isPlaylistUri, makeSignal, validUri } from './model.js';
+import { isConnectedCall, isIncomingCall, trackCall } from './phone.js';
 
 const PAGE_SIZE = 10;
 const LIBRARY_REQUEST = { timeoutMs: 30_000 };
@@ -61,6 +62,121 @@ function listPage(raw, convert, offset, hasMore) {
   return { items: raw.map(convert).filter(Boolean), hasMore, nextOffset: offset + raw.length };
 }
 
+function connectPhone(client) {
+  const phone = client.phone;
+  const notifications = client.notifications;
+  const calls = new Map();
+  const signal = makeSignal({ calls: [], canAnswerWaiting: false });
+  const listeners = new Set();
+  const errors = new Set();
+  const off = [];
+  let canAnswerWaiting = false;
+  let gateway;
+  let snapshot;
+  let needsSnapshot = true;
+
+  function publish() {
+    signal.publish({ calls: [...calls.values()], canAnswerWaiting });
+  }
+
+  function notify(event, notification) {
+    for (const listener of listeners) listener(event, notification);
+  }
+
+  function clear() {
+    snapshot = undefined;
+    needsSnapshot = true;
+    calls.clear();
+    canAnswerWaiting = false;
+    publish();
+    notify('clear');
+  }
+
+  function remove({ callId }) {
+    snapshot?.add(callId);
+    if (calls.delete(callId)) publish();
+  }
+
+  function update(call) {
+    if (call.status === 'disconnected') return remove(call);
+    snapshot?.add(call.callId);
+    calls.set(call.callId, trackCall(call, calls.get(call.callId)));
+    publish();
+  }
+
+  function syncCalls() {
+    if (!phone || !needsSnapshot || snapshot) return;
+    const changes = new Set();
+    snapshot = changes;
+    void response(phone.stateGet()).then(({ state }) => {
+      if (snapshot !== changes) return;
+      const current = new Map(calls);
+      calls.clear();
+      for (const call of state.activeCalls) {
+        if (call.status !== 'disconnected' && !changes.has(call.callId)) {
+          calls.set(call.callId, trackCall(call, current.get(call.callId)));
+        }
+      }
+      // Call events that arrived after the request was sent take precedence.
+      for (const id of changes) if (current.has(id)) calls.set(id, current.get(id));
+      needsSnapshot = false;
+      publish();
+    }).catch(() => {}).finally(() => {
+      if (snapshot === changes) snapshot = undefined;
+    });
+  }
+
+  if (phone) {
+    off.push(phone.onCallStarted(update), phone.onCallUpdated(update), phone.onCallEnded(remove));
+    off.push(phone.onCommunicationsChanged(({ state }) => {
+      const next = state.holdAndAcceptAvailable === true;
+      if (next === canAnswerWaiting) return;
+      canAnswerWaiting = next;
+      publish();
+    }));
+    off.push(phone.onErrorEvent(() => {
+      for (const listener of errors) listener();
+    }));
+  }
+  if (notifications) {
+    off.push(notifications.onPosted(item => notify('posted', item)),
+      notifications.onUpdated(item => notify('updated', item)), notifications.onRemoved(item => notify('removed', item)));
+  }
+  if (client.on) off.push(client.on(({ type }) => {
+    if (type === 'close') clear();
+    if (type === 'open') syncCalls();
+  }));
+
+  return {
+    subscribe: signal.subscribe,
+    listenForError: listener => errors.add(listener),
+    listenForNotifications: listener => listeners.add(listener),
+    setGateway(address) {
+      if (gateway && gateway !== address) clear();
+      gateway = address;
+      if (gateway) syncCalls();
+    },
+    async control(action, callId) {
+      const call = calls.get(callId);
+      if (!phone || !call) throw fault('callNotFound');
+      if (action === 'answer' && isIncomingCall(call)) {
+        const waiting = [...calls.values()].some(other => other.callId !== callId && isConnectedCall(other));
+        if (!waiting) return deadline(phone.answer({ callId }));
+        if (canAnswerWaiting) return deadline(phone.accept({ callId, action: 'accept' }));
+      } else if (action === 'decline' && isIncomingCall(call)) {
+        return deadline(phone.decline({ callId }));
+      } else if (action === 'end' && !isIncomingCall(call) && call.status !== 'disconnecting') {
+        return deadline(phone.end({ callId }));
+      }
+      throw fault('unavailable');
+    },
+    dispose() {
+      for (const unsubscribe of off) unsubscribe();
+      clear();
+    },
+  };
+}
+
 export function translatePlayback({ state }, capabilities, now = Date.now()) {
   if (!capabilities?.gateway) return emptyPlayback('offline');
   if (capabilities.musicProvider !== 'spotify') return emptyPlayback('auth');
@@ -100,6 +216,7 @@ export function translatePlayback({ state }, capabilities, now = Date.now()) {
 
 export function createBridgePlayback(client, { pollMs = 12_000 } = {}) {
   const playback = makeSignal(emptyPlayback());
+  const phone = connectPhone(client);
   const errors = new Set();
   const events = new Set();
   const unsubs = [];
@@ -157,6 +274,7 @@ export function createBridgePlayback(client, { pollMs = 12_000 } = {}) {
     const previousGateway = capabilities?.gateway?.address;
     const previousProvider = capabilities?.musicProvider;
     capabilities = next;
+    phone.setGateway(next?.gateway?.address);
     if (!next?.gateway) return offline('offline');
     if (next.musicProvider !== 'spotify') return offline('auth');
     if (previousGateway !== next.gateway.address || previousProvider !== next.musicProvider) {
@@ -176,6 +294,7 @@ export function createBridgePlayback(client, { pollMs = 12_000 } = {}) {
     if (code === 'noGateway') {
       capabilityRevision++;
       capabilities = undefined;
+      phone.setGateway(undefined);
       offline('offline');
     }
     if (code === 'requestTimeout' && affectsPlayback) offline('network');
@@ -371,6 +490,7 @@ export function createBridgePlayback(client, { pollMs = 12_000 } = {}) {
 
   return {
     subscribe: playback.subscribe,
+    phone,
     listenForErrors(listener) {
       errors.add(listener);
       return () => errors.delete(listener);
@@ -446,6 +566,7 @@ export function createBridgePlayback(client, { pollMs = 12_000 } = {}) {
     },
     dispose() {
       disposed = true;
+      phone.dispose();
       clearInterval(poll);
       clearTimeout(refreshSoon);
       for (const off of unsubs) off();

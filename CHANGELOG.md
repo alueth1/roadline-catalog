@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.5.0
+
+- Show incoming calls with the caller's name and Accept and Decline buttons. Show the duration and an End call button during an ongoing call.
+- Display dismissible iPhone Messages banners while Roadline is open. Turn them off in Settings.
+
 ## 0.4.2
 
 - Show the playlist name below the track title when playing from a Spotify playlist. Use the album name when no playlist name is available.

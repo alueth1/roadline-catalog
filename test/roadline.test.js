@@ -4,6 +4,7 @@ import test from 'node:test';
 import { createBridgePlayback, translatePlayback } from '../web/src/bridge.js';
 import { createMockPlayback } from '../web/src/mock.js';
 import { contextPreset, emptyPlayback, position, readPreferences, savePreferences, text } from '../web/src/model.js';
+import { trackCall } from '../web/src/phone.js';
 import { playbackView } from '../web/src/view.js';
 
 const capabilities = {
@@ -80,7 +81,7 @@ function fixture() {
     },
   };
   return {
-    sdk, calls, emit, browseRequests,
+    sdk, calls, emit, on, browseRequests,
     setCaps(value) { caps = value; emit('caps', { capabilities: value }); },
     allowLibrary(value) { libraryAllowed = value; },
     setMicMuted(value) { micMuted = value; },
@@ -94,6 +95,65 @@ async function eventually(check) {
   }
   assert.ok(check(), 'State did not arrive before the test deadline');
 }
+
+test('starts the call timer at answer and restores it for a call already in progress', () => {
+  const ringing = trackCall({ status: 'ringing', startedAtUnixS: 100 }, undefined, 100_000);
+  assert.equal(ringing.connectedAt, null);
+  const active = trackCall({ status: 'active', startedAtUnixS: 100 }, ringing, 110_000);
+  assert.equal(active.connectedAt, 110_000);
+  assert.equal(trackCall({ status: 'held' }, active, 120_000).connectedAt, 110_000);
+  assert.equal(trackCall({ status: 'active', startedAtUnixS: 100 }, undefined, 130_000).connectedAt, 100_000);
+});
+
+test('BridgeThing routes call actions independently of Spotify and retains newer call events during a snapshot', async t => {
+  const { sdk, emit, on, setCaps } = fixture();
+  const commands = [];
+  let completeSnapshot;
+  sdk.phone = {
+    stateGet: () => new Promise(resolve => { completeSnapshot = resolve; }),
+    onCallStarted: on('ring'), onCallUpdated: on('callUpdated'), onCallEnded: on('hangup'),
+    onCommunicationsChanged: on('communications'), onErrorEvent: on('phoneError'),
+    answer: async args => { commands.push(['answer', args]); },
+    accept: async args => { commands.push(['accept', args]); },
+    decline: async args => { commands.push(['decline', args]); },
+    end: async args => { commands.push(['end', args]); },
+  };
+  sdk.notifications = { onPosted: on('posted'), onUpdated: on('updated'), onRemoved: on('removed') };
+  setCaps({ ...capabilities, musicProvider: 'none' });
+  const bridge = createBridgePlayback(sdk);
+  t.after(() => bridge.dispose());
+  let latest;
+  bridge.phone.subscribe(value => { latest = value; });
+  const notifications = [];
+  bridge.phone.listenForNotifications((kind, item) => notifications.push([kind, item?.id]));
+  await eventually(() => completeSnapshot);
+  const ringing = { callId: 'one', direction: 'incoming', status: 'ringing', displayName: 'Alex' };
+  emit('ring', ringing);
+  await bridge.phone.control('answer', 'one');
+  emit('callUpdated', { ...ringing, status: 'active' });
+  emit('hangup', { callId: 'old' });
+  completeSnapshot({ ok: true, response: { state: { activeCalls: [ringing, { ...ringing, callId: 'old' }] } } });
+  await pause(0);
+  assert.equal(latest.calls.length, 1);
+  assert.equal(latest.calls[0].status, 'active');
+  assert.ok(latest.calls[0].connectedAt > 0);
+  emit('ring', { ...ringing, callId: 'waiting' });
+  await assert.rejects(bridge.phone.control('answer', 'waiting'), { code: 'unavailable' });
+  emit('communications', { state: { holdAndAcceptAvailable: true } });
+  await bridge.phone.control('answer', 'waiting');
+  emit('hangup', { callId: 'waiting' });
+  emit('ring', { ...ringing, callId: 'two' });
+  await bridge.phone.control('decline', 'two');
+  emit('hangup', { callId: 'two' });
+  await bridge.phone.control('end', 'one');
+  assert.deepEqual(commands, [['answer', { callId: 'one' }], ['accept', { callId: 'waiting', action: 'accept' }],
+    ['decline', { callId: 'two' }], ['end', { callId: 'one' }]]);
+  emit('posted', { id: 'message' });
+  emit('removed', { id: 'message' });
+  setCaps({ ...capabilities, gateway: null });
+  assert.deepEqual(latest, { calls: [], canAnswerWaiting: false });
+  assert.deepEqual(notifications, [['posted', 'message'], ['removed', 'message'], ['clear', undefined]]);
+});
 
 test('advances only live playback and clamps progress to its duration', () => {
   const state = { ...emptyPlayback('ready'), track: { durationMs: 12_000 }, positionMs: 7000, observedAt: 1000, playing: true };

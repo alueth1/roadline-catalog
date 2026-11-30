@@ -30,6 +30,7 @@ iframe { display: block; width: 800px; height: 480px; border: 0; transform-origi
 .bench-panel button:focus-visible, select:focus-visible { outline: 2px solid #ffbf84; outline-offset: 2px; }
 .nav-back { text-align: left; padding-left: 12px !important; }
 .scenario select { width: 100%; }
+.phone-keys { display: grid; gap: 6px; }
 .bench-panel .keyboard { padding-top: 2px; font-size: 12px; }
 @media (max-width: 790px) {
   .bench-body { grid-template-columns: minmax(0, 1fr); }

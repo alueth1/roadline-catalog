@@ -20,7 +20,11 @@ npm install
 npm run build
 ```
 
-The build packages the device app and BridgeThing SDK in `dist/roadline-0.4.2.zip` and writes a SHA-256 checksum beside it. Spotify sign-in happens through the companion app. Roadline needs no Spotify developer credentials or environment file.
+The build packages the device app and BridgeThing SDK in `dist/roadline-0.5.0.zip` and writes a SHA-256 checksum beside it. Spotify sign-in happens through the companion app. Roadline needs no Spotify developer credentials or environment file.
+
+## Calls and messages
+
+When Roadline is open, incoming calls show the caller and Accept and Decline buttons. Once connected, the screen shows the call duration and End call. BridgeThing supplies the caller name or number. Roadline uses initials when it has a name. Texts and iMessages show a brief banner with the information iOS shares. Use **Settings → Message banners** to turn banners off. In the simulator, use the **Phone** panel to try a message, incoming call, or remote hang-up.
 
 The simulator and device use the same interface. The simulator uses `web/src/mock.js` for sample playback, and the device uses `web/src/bridge.js` for the BridgeThing connection. The input mapping is in `web/src/input.js`.
 

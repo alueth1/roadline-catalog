@@ -1,4 +1,4 @@
-export const VERSION = '0.4.2';
+export const VERSION = '0.5.0';
 export const STATUS = Object.freeze({
   connecting: 'Connecting',
   offline: 'iPhone disconnected',
@@ -75,6 +75,7 @@ export function readPreferences(storage, startingPresets = STARTING_PRESETS) {
   return {
     theme: ['amber', 'mint', 'silver'].includes(data?.theme) ? data.theme : 'amber',
     night: data?.night === true,
+    messages: data?.messages !== false,
     playlistOrder: Object.keys(PLAYLIST_ORDERS).includes(data?.playlistOrder) ? data.playlistOrder : 'source',
     motion: data?.motion !== false,
     drive: data?.drive === true,

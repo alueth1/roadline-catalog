@@ -1,5 +1,9 @@
 {
   "id": "019ad7a9-8b6e-71a4-a986-c451d592e8ee",
   "name": "Roadline",
-  "version": "0.4.2"
+  "version": "0.5.0",
+  "overlays": {
+    "notifications": false,
+    "call": false
+  }
 }

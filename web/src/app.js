@@ -3,6 +3,7 @@ import {
   readPreferences, savePreferences,
 } from './model.js';
 import { connectInputs } from './input.js';
+import { connectPhoneUI } from './phone.js';
 import {
   brightnessView, header, listView, playbackView, playlistsView, presetChoices, presetPickerView, presetsView, settingsView,
 } from './view.js';
@@ -62,6 +63,8 @@ export function startApp(backend, { startingPresets } = {}) {
     <p class="voice-status" role="status" hidden></p>
     <div class="toast" role="status"></div>
     <button class="clock" type="button" data-action="wake" aria-label="Dismiss clock" hidden><strong></strong><span></span></button>
+    <aside class="message-banner" aria-label="Message notification" hidden></aside>
+    <section class="phone-call" role="dialog" aria-modal="true" aria-labelledby="call-label caller-name" tabindex="-1" hidden></section>
   </div>`;
   const screen = app.firstElementChild;
   const top = screen.querySelector('header');
@@ -69,6 +72,7 @@ export function startApp(backend, { startingPresets } = {}) {
   const toast = screen.querySelector('.toast');
   const voiceStatus = screen.querySelector('.voice-status');
   const clock = screen.querySelector('.clock');
+  const phoneUI = connectPhoneUI(screen, backend.phone);
   let storage;
   try { storage = window.localStorage; } catch { /* Settings still work for this session. */ }
   let prefs = readPreferences(storage, startingPresets);
@@ -160,7 +164,7 @@ export function startApp(backend, { startingPresets } = {}) {
 
   function updateClock() {
     const idle = Date.now() - lastInput;
-    const show = !prefs.drive && view().type === 'now' && !state.playing && state.status === 'ready' &&
+    const show = !phoneUI.hasCall() && !prefs.drive && view().type === 'now' && !state.playing && state.status === 'ready' &&
       Boolean(prefs.clockAfter) && idle >= prefs.clockAfter;
     clock.hidden = !show;
     if (show) {
@@ -259,6 +263,7 @@ export function startApp(backend, { startingPresets } = {}) {
     playlistArtObserver?.disconnect();
     screen.dataset.theme = prefs.theme;
     screen.dataset.night = String(prefs.night);
+    phoneUI.setMessagesEnabled(prefs.messages);
     screen.classList.toggle('reduce-motion', !prefs.motion || prefs.drive);
     screen.classList.toggle('now-screen', route.type === 'now');
     top.innerHTML = header(route, prefs);
@@ -505,6 +510,7 @@ export function startApp(backend, { startingPresets } = {}) {
       case 'retry': void populate(route, route.type === 'library' && route.hasMore); break;
       case 'more': if (!route.loading && route.hasMore) void populate(route, true); break;
       case 'night': updatePrefs({ night: !prefs.night }); break;
+      case 'messages': updatePrefs({ messages: !prefs.messages }); break;
       case 'playlistOrder': {
         const orders = Object.keys(PLAYLIST_ORDERS);
         for (const page of routeHistory) {
@@ -537,7 +543,7 @@ export function startApp(backend, { startingPresets } = {}) {
   function input(event) {
     const sleeping = !clock.hidden;
     activity();
-    if (sleeping) return;
+    if (phoneUI.handleInput(event) || sleeping) return;
     const route = view();
     switch (event.type) {
       case 'rotate':
@@ -690,6 +696,9 @@ export function startApp(backend, { startingPresets } = {}) {
   }).catch(() => { /* The browser cache remains available if the daemon is still booting. */ });
   connectInputs(screen, input, { device: !backend.demo });
   setInterval(drawPosition, 250);
-  setInterval(updateClock, 1000);
+  setInterval(() => {
+    updateClock();
+    phoneUI.drawDuration();
+  }, 1000);
   return { input };
 }

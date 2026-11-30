@@ -165,6 +165,7 @@ export function settingsView(prefs, state, brightness) {
   const value = brightness ? (brightness.mode === 'auto' ? 'Auto' : Math.round(brightness.level * 100) + '%') : 'Unavailable';
   return `<section class="page">${heading('Settings')}<div class="scroll settings-list">
     ${setting('Night Mode', prefs.night ? 'On' : 'Off', 'night')}
+    ${setting('Message banners', prefs.messages ? 'On' : 'Off', 'messages')}
     ${setting('Playlist order', PLAYLIST_ORDERS[prefs.playlistOrder], 'playlistOrder')}
     ${setting('Brightness', value, 'navigate', 'brightness')}
     ${setting('Animations', prefs.motion ? 'On' : 'Reduced', 'motion')}

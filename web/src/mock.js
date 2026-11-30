@@ -61,6 +61,10 @@ function page(items, offset) {
 export function createMockPlayback() {
   const saved = new Set(tracks.filter(track => track.saved).map(track => track.uri));
   const signal = makeSignal(emptyPlayback());
+  const phoneSignal = makeSignal({ calls: [], canAnswerWaiting: false });
+  const messageListeners = new Set();
+  let demoCall;
+  let messageId = 0;
   const covers = new Map();
   let status = 'ready';
   let playback = {
@@ -83,6 +87,11 @@ export function createMockPlayback() {
   function requireReady() {
     if (status === 'auth') throw fault('unauthorized');
     if (status !== 'ready') throw fault('noGateway');
+  }
+
+  function showCall(call) {
+    demoCall = call;
+    phoneSignal.publish({ calls: call ? [call] : [], canAnswerWaiting: false });
   }
 
   function select(track, context = playback.context) {
@@ -113,7 +122,33 @@ export function createMockPlayback() {
     subscribe: signal.subscribe,
     listenForErrors: () => () => {},
     dispose: () => clearInterval(timer),
+    phone: {
+      subscribe: phoneSignal.subscribe,
+      listenForError: () => {},
+      listenForNotifications: listener => messageListeners.add(listener),
+      async control(action, callId) {
+        if (demoCall?.callId !== callId) throw fault('callNotFound');
+        if (action === 'answer') showCall({ ...demoCall, status: 'active', connectedAt: Date.now() });
+        else showCall();
+      },
+    },
+    simulatePhone(event) {
+      if (event === 'incoming') {
+        showCall({ callId: 'demo-call', direction: 'incoming', status: 'ringing', displayName: 'Alex Rivera' });
+      } else if (event === 'hangup') {
+        showCall();
+      } else if (event === 'message') {
+        for (const listener of messageListeners) listener('posted', {
+          app: { bundleId: 'com.apple.MobileSMS' }, id: 'demo-' + ++messageId,
+          title: 'Alex Rivera', message: 'I’m outside. See you in a minute!',
+        });
+      }
+    },
     setScenario(name) {
+      if (name === 'offline') {
+        showCall();
+        for (const listener of messageListeners) listener('clear');
+      }
       if (name === 'missing') {
         status = 'ready';
         select(sixth);

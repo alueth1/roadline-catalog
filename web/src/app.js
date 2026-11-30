@@ -1,10 +1,10 @@
 import {
-  clamp, contextPreset, durationLabel, emptyPlayback, friendlyError, LIBRARY_COLLECTIONS, position, presetFrom,
+  clamp, contextPreset, durationLabel, emptyPlayback, friendlyError, PLAYLIST_ORDERS, position, presetFrom,
   readPreferences, savePreferences,
 } from './model.js';
 import { connectInputs } from './input.js';
 import {
-  brightnessView, header, listView, playbackView, presetChoices, presetPickerView, presetsView, settingsView,
+  brightnessView, header, listView, playbackView, playlistsView, presetChoices, presetPickerView, presetsView, settingsView,
 } from './view.js';
 
 const titles = {
@@ -19,7 +19,7 @@ const browsableKinds = ['playlist', 'album', 'artist', 'show'];
 function makeRoute(type, extra = {}) {
   return {
     type, title: titles[type], items: [], offset: 0, loading: false, hasMore: false,
-    request: 0, error: null, query: '', scroll: 0, collection: 'playlists', ...extra,
+    request: 0, error: null, query: '', scrollTop: 0, scrollLeft: 0, dialIndex: -1, ...extra,
   };
 }
 
@@ -78,7 +78,7 @@ export function startApp(backend, { startingPresets } = {}) {
   let stateKey = '';
   let routeHistory = [makeRoute('now')];
   let renderedRoute;
-  let dialIndex = -1;
+  let playlistArtObserver;
   let assignment;
   let brightness;
   let lastInput = Date.now();
@@ -215,6 +215,32 @@ export function startApp(backend, { startingPresets } = {}) {
     } catch { /* Leave the cover placeholder visible. */ }
   }
 
+  async function loadPlaylistArt(img) {
+    if (img.dataset.loading !== undefined || img.dataset.loaded !== undefined) return;
+    img.dataset.loading = '';
+    img.dataset.requested = '';
+    try {
+      const url = await backend.artwork(img.dataset.playlistArt);
+      if (img.isConnected && url) {
+        img.onload = () => { img.dataset.loaded = ''; };
+        img.src = url;
+      }
+    } catch { /* Keep the placeholder if the companion has no cover. */ }
+    finally { delete img.dataset.loading; }
+  }
+
+  function observePlaylistArt(scroller) {
+    const observer = new IntersectionObserver(entries => {
+      for (const entry of entries) {
+        if (!entry.isIntersecting || !entry.target.isConnected) continue;
+        observer.unobserve(entry.target);
+        void loadPlaylistArt(entry.target);
+      }
+    }, { root: scroller, rootMargin: '0px 50px' });
+    for (const img of scroller.querySelectorAll('[data-playlist-art]')) observer.observe(img);
+    playlistArtObserver = observer;
+  }
+
   function dialItems() {
     return Array.from(main.querySelectorAll('[data-dial]:not(:disabled)'));
   }
@@ -225,18 +251,26 @@ export function startApp(backend, { startingPresets } = {}) {
     const focused = document.activeElement;
     const prior = focused?.dataset;
     const searchInput = sameRoute && focused?.name === 'query' ? focused.value : null;
-    if (renderedRoute) renderedRoute.scroll = main.querySelector('.scroll')?.scrollTop ?? 0;
+    const oldScroller = main.querySelector('.scroll');
+    if (renderedRoute && oldScroller) {
+      renderedRoute.scrollTop = oldScroller.scrollTop;
+      renderedRoute.scrollLeft = oldScroller.scrollLeft;
+    }
+    playlistArtObserver?.disconnect();
     screen.dataset.theme = prefs.theme;
     screen.dataset.night = String(prefs.night);
     screen.classList.toggle('reduce-motion', !prefs.motion || prefs.drive);
     screen.classList.toggle('now-screen', route.type === 'now');
-    top.innerHTML = header(route, prefs.drive);
+    top.innerHTML = header(route, prefs);
 
     switch (route.type) {
       case 'now':
         main.innerHTML = playbackView(state, prefs.drive);
         displayArt();
         drawPosition();
+        break;
+      case 'library':
+        main.innerHTML = playlistsView(route, state, prefs.playlistOrder);
         break;
       case 'settings':
         main.innerHTML = settingsView(prefs, state, brightness);
@@ -256,7 +290,11 @@ export function startApp(backend, { startingPresets } = {}) {
     }
     drawVoice();
     const scroller = main.querySelector('.scroll');
-    if (scroller) scroller.scrollTop = route.scroll;
+    if (scroller) {
+      scroller.scrollTop = route.scrollTop;
+      scroller.scrollLeft = route.scrollLeft;
+      if (route.type === 'library') observePlaylistArt(scroller);
+    }
     if (searchInput !== null) {
       const input = main.querySelector('input[name="query"]');
       if (input) {
@@ -269,8 +307,11 @@ export function startApp(backend, { startingPresets } = {}) {
         ?.focus({ preventScroll: true });
     }
     const items = dialItems();
-    if (dialIndex >= items.length) dialIndex = items.length - 1;
-    if (dialIndex >= 0) items[dialIndex].classList.add('dial-focus');
+    if (items.length) {
+      route.dialIndex = Math.min(route.dialIndex, items.length - 1);
+      if (route.type === 'library' && route.dialIndex < 0 && items[0].dataset.action === 'item') route.dialIndex = 0;
+      items[route.dialIndex]?.classList.add('dial-focus');
+    }
     stateKey = playbackKey(state, route.type);
     renderedRoute = route;
     updateClock();
@@ -279,25 +320,31 @@ export function startApp(backend, { startingPresets } = {}) {
   async function populate(route = view(), more = false) {
     if (!listTypes.includes(route.type) || state.status !== 'ready') return;
     if (route.type === 'search' && !route.query) return;
+    if (more && route.loading) return;
+    const isLibrary = route.type === 'library';
+    const refreshQueue = route.type === 'queue' && route.items.length > 0;
     const request = ++route.request;
     route.loading = true;
     route.error = null;
     if (!more) {
-      route.items = [];
+      if (!refreshQueue) route.items = [];
       route.hasMore = false;
       route.offset = 0;
     }
-    if (view() === route) render();
+    if (view() === route && !refreshQueue) render();
     try {
-      const isLibrary = route.type === 'library';
-      const type = isLibrary ? (route.collection === 'liked' ? 'liked' : 'browse') : route.type;
-      const node = isLibrary ? route.collection : route.node;
-      const result = await backend.list({ type, node, query: route.query, offset: route.offset });
-      if (route.request !== request || state.status !== 'ready') return;
-      route.items = [...route.items, ...result.items];
-      const next = result.nextOffset ?? route.offset + result.items.length;
-      route.hasMore = result.hasMore && next > route.offset;
-      route.offset = next;
+      const type = isLibrary ? 'browse' : route.type;
+      const node = isLibrary ? 'playlists' : route.node;
+      do {
+        const result = await backend.list({ type, node, query: route.query, offset: route.offset });
+        if (route.request !== request || state.status !== 'ready') return;
+        const items = isLibrary ? result.items.filter(item => item.kind === 'playlist') : result.items;
+        route.items = refreshQueue ? items : route.items.concat(items);
+        const next = result.nextOffset ?? route.offset + result.items.length;
+        route.hasMore = result.hasMore && next > route.offset;
+        route.offset = next;
+        if (isLibrary && route.hasMore && prefs.playlistOrder === 'source' && view() === route) render();
+      } while (isLibrary && route.hasMore && routeHistory.includes(route));
     } catch (error) {
       if (route.request === request) route.error = friendlyError(error);
     } finally {
@@ -319,7 +366,6 @@ export function startApp(backend, { startingPresets } = {}) {
     if (prefs.drive && type !== 'now') return;
     if (type === 'now') routeHistory = [makeRoute('now')];
     else if (type !== view().type || extra) routeHistory = [...routeHistory.slice(-15), makeRoute(type, extra)];
-    dialIndex = -1;
     render();
     void populate();
     if (['settings', 'brightness'].includes(type)) void updateBrightness();
@@ -328,23 +374,22 @@ export function startApp(backend, { startingPresets } = {}) {
   function back(physical = false) {
     if (prefs.drive) return;
     const { type } = view();
+    if (type === 'queue') return go('now');
     if (physical && type === 'now') return go('library');
     if (physical && libraryViews.includes(type)) {
       assignment = null;
       return go('now');
     }
-    if (view().type === 'library' && assignment != null) assignment = null;
+    if (type === 'library' && assignment != null) assignment = null;
     if (routeHistory.length > 1) routeHistory.pop();
-    dialIndex = -1;
     render();
     const route = view();
-    if (listTypes.includes(route.type) && !route.items.length && !route.loading) void populate(route);
+    if (listTypes.includes(route.type) && !route.loading && !route.items.length) void populate(route);
   }
 
   function setDrive() {
     assignment = null;
     routeHistory = [makeRoute('now')];
-    dialIndex = -1;
     updatePrefs({ drive: !prefs.drive });
   }
 
@@ -368,7 +413,7 @@ export function startApp(backend, { startingPresets } = {}) {
   }
 
   function selectedCandidate() {
-    const itemButton = dialItems()[dialIndex];
+    const itemButton = dialItems()[view().dialIndex];
     const focusIndex = itemButton?.dataset.index ?? document.activeElement?.dataset.index;
     if (listTypes.includes(view().type) && focusIndex != null) return presetFrom(view().items[Number(focusIndex)]);
     return contextPreset(state);
@@ -449,16 +494,6 @@ export function startApp(backend, { startingPresets } = {}) {
           if (ok && view() === route) go('now');
         });
         break;
-      case 'collection': {
-        if (route.type !== 'library' || route.collection === value || !LIBRARY_COLLECTIONS.some(([node]) => node === value)) break;
-        route.collection = value;
-        route.scroll = 0;
-        const list = main.querySelector('.scroll');
-        if (list) list.scrollTop = 0;
-        if (state.status === 'ready') void populate(route);
-        else render();
-        break;
-      }
       case 'item': void chooseItem(route.items[index]); break;
       case 'enqueue': {
         const item = route.items[index];
@@ -467,9 +502,20 @@ export function startApp(backend, { startingPresets } = {}) {
         });
         break;
       }
-      case 'retry': void populate(); break;
+      case 'retry': void populate(route, route.type === 'library' && route.hasMore); break;
       case 'more': if (!route.loading && route.hasMore) void populate(route, true); break;
       case 'night': updatePrefs({ night: !prefs.night }); break;
+      case 'playlistOrder': {
+        const orders = Object.keys(PLAYLIST_ORDERS);
+        for (const page of routeHistory) {
+          if (page.type === 'library') {
+            page.scrollLeft = 0;
+            page.dialIndex = -1;
+          }
+        }
+        updatePrefs({ playlistOrder: orders[(orders.indexOf(prefs.playlistOrder) + 1) % orders.length] });
+        break;
+      }
       case 'voice': void toggleVoice(); break;
       case 'motion': updatePrefs({ motion: !prefs.motion }); break;
       case 'clock': updatePrefs({ clockAfter: { 0: 60_000, 60000: 300_000, 300000: 0 }[prefs.clockAfter] }); break;
@@ -492,31 +538,42 @@ export function startApp(backend, { startingPresets } = {}) {
     const sleeping = !clock.hidden;
     activity();
     if (sleeping) return;
+    const route = view();
     switch (event.type) {
       case 'rotate':
-        if (['now', 'queue'].includes(view().type)) {
+        if (route.type === 'now') {
           if (state.volumeSupported) void run('volume', event.direction);
         } else {
           const items = dialItems();
           if (!items.length) break;
-          items[dialIndex]?.classList.remove('dial-focus');
-          const firstRow = dialIndex < 0 && event.direction > 0 && libraryViews.includes(view().type)
+          const firstRow = route.dialIndex < 0 && event.direction > 0 && libraryViews.includes(route.type)
             ? items.findIndex(item => item.dataset.action === 'item') : -1;
-          dialIndex = firstRow >= 0 ? firstRow : clamp(dialIndex + event.direction, 0, items.length - 1);
-          const selected = items[dialIndex];
+          const nextIndex = firstRow >= 0 ? firstRow : clamp(route.dialIndex + event.direction, 0, items.length - 1);
+          const selected = items[nextIndex];
+          if (route.collectionItem?.kind === 'playlist' && selected.dataset.action === 'more' && !route.error) {
+            void populate(route, true);
+            break;
+          }
+          items[route.dialIndex]?.classList.remove('dial-focus');
+          route.dialIndex = nextIndex;
           selected.classList.add('dial-focus');
           selected.focus({ preventScroll: true });
-          selected.scrollIntoView({ block: 'nearest' });
+          selected.scrollIntoView({ block: 'nearest', inline: 'nearest' });
         }
         break;
       case 'press':
-        if (view().type === 'now') void run('toggle');
-        else (dialItems()[dialIndex] ?? dialItems()[0])?.click();
+        if (route.type === 'now') void run('toggle');
+        else {
+          const items = dialItems();
+          (items[route.dialIndex] ?? items[0])?.click();
+        }
         break;
       case 'back': back(true); break;
       case 'preset': usePreset(event.index); break;
       case 'hold': usePreset(event.index, true); break;
-      case 'swipe': void run(event.direction > 0 ? 'next' : 'previous'); break;
+      case 'swipe':
+        if (route.type === 'now') void run(event.direction > 0 ? 'next' : 'previous');
+        break;
     }
   }
 
@@ -617,8 +674,12 @@ export function startApp(backend, { startingPresets } = {}) {
   backend.listen?.(event => {
     if (event === 'art:' + artId && !artUrl) void requestArtwork(true);
     const route = view();
-    const page = route.type === 'library' ? route.collection : route.type;
-    if (event === page && ['queue', 'targets', 'liked'].includes(event) && !route.loading) void populate();
+    if (event.startsWith('art:') && route.type === 'library') {
+      for (const img of main.querySelectorAll('[data-playlist-art][data-requested]')) {
+        if (event === 'art:' + img.dataset.playlistArt) void loadPlaylistArt(img);
+      }
+    }
+    if (event === route.type && ['queue', 'targets', 'liked'].includes(event) && !route.loading) void populate();
   });
   backend.loadPreferences?.().then(value => {
     if (value && !prefRevision) {

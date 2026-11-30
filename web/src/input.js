@@ -40,7 +40,7 @@ export function connectInputs(root, onInput, { device = false } = {}) {
     } else if (back) {
       event.preventDefault();
       if (!event.repeat) onInput({ type: 'back' });
-    } else if (event.key === 'Enter' && (device || !event.target.closest?.('button, a'))) {
+    } else if (event.key === 'Enter' && (device || event.target.closest?.('.dial-focus') || !event.target.closest?.('button, a'))) {
       event.preventDefault();
       if (!event.repeat) onInput({ type: 'press' });
     }
@@ -66,11 +66,16 @@ export function connectInputs(root, onInput, { device = false } = {}) {
   }
 
   root.addEventListener('pointerdown', event => {
-    if (!['touch', 'pen'].includes(event.pointerType) || !event.isPrimary) return;
+    if (!event.isPrimary || event.button !== 0) return;
     if (!event.target.closest('.player') || event.target.closest('button, input')) return;
+    root.setPointerCapture(event.pointerId);
     start = { x: event.clientX, y: event.clientY, id: event.pointerId };
   });
-  root.addEventListener('pointercancel', () => { start = null; });
+  function cancelSwipe(event) {
+    if (start?.id === event.pointerId) start = null;
+  }
+  root.addEventListener('pointercancel', cancelSwipe);
+  root.addEventListener('lostpointercapture', cancelSwipe);
   root.addEventListener('pointerup', event => {
     if (start?.id !== event.pointerId) return;
     const dx = event.clientX - start.x;

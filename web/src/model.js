@@ -1,4 +1,4 @@
-export const VERSION = '0.3.1';
+export const VERSION = '0.4.0';
 export const STATUS = Object.freeze({
   connecting: 'Connecting',
   offline: 'iPhone disconnected',
@@ -14,10 +14,7 @@ export const STARTING_PRESETS = [
   { kind: 'screen', name: 'Queue', page: 'queue' },
 ];
 
-export const LIBRARY_COLLECTIONS = [
-  ['playlists', 'Playlists'], ['liked', 'Liked Songs'], ['albums', 'Albums'],
-  ['artists', 'Artists'], ['podcasts', 'Podcasts'],
-];
+export const PLAYLIST_ORDERS = { source: 'Spotify order', ascending: 'A–Z', descending: 'Z–A' };
 
 const STORAGE_KEY = 'roadline.preferences.v1';
 
@@ -74,6 +71,7 @@ export function readPreferences(storage, startingPresets = STARTING_PRESETS) {
   return {
     theme: ['amber', 'mint', 'silver'].includes(data?.theme) ? data.theme : 'amber',
     night: data?.night === true,
+    playlistOrder: Object.keys(PLAYLIST_ORDERS).includes(data?.playlistOrder) ? data.playlistOrder : 'source',
     motion: data?.motion !== false,
     drive: data?.drive === true,
     clockAfter: [0, 60_000, 300_000].includes(data?.clockAfter) ? data.clockAfter : 0,

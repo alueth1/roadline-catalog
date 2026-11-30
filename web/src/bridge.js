@@ -42,6 +42,7 @@ function libraryItem({ type, data } = {}) {
     artist: data.artists?.map(artist => artist.name).filter(Boolean).join(', ') || data.artist?.name,
     album: data.album?.name,
     subtitle: data.showName || data.ownerName || data.publisher,
+    artId: data.artworkId ?? null,
     durationMs: data.durationMs,
   };
 }
@@ -251,7 +252,7 @@ export function createBridgePlayback(client, { pollMs = 12_000 } = {}) {
 
   async function list({ type, node, query, offset = 0 }) {
     const state = requireReady();
-    const options = { limit: PAGE_SIZE, offset };
+    const options = { limit: node === 'playlists' ? 50 : PAGE_SIZE, offset };
     const library = client.library;
     switch (type) {
       case 'recent':

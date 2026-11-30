@@ -1,4 +1,4 @@
-import { LIBRARY_COLLECTIONS, STATUS, text, VERSION } from './model.js';
+import { PLAYLIST_ORDERS, STATUS, text, VERSION } from './model.js';
 import { icon } from './icons.js';
 
 function action(label, glyph, command, { type = '', selected, disabled, value, index, dial = false } = {}) {
@@ -22,9 +22,11 @@ export const presetChoices = [
   { kind: 'screen', name: 'Now Playing', page: 'now' },
 ];
 
-export function header(route, drive) {
-  return drive ? action('Exit Driving Mode', 'settings', 'drive')
+export function header(route, { drive, night }) {
+  const mode = action('Dark mode', 'moon', 'night', { selected: night });
+  const settings = drive ? action('Exit Driving Mode', 'settings', 'drive')
     : action('Settings', 'settings', 'navigate', { value: 'settings', selected: route.type === 'settings' });
+  return mode + settings;
 }
 
 export function playbackView(state, drive) {
@@ -42,7 +44,7 @@ export function playbackView(state, drive) {
       <div class="player-hero">
         <div class="cover">
           <div class="cover-placeholder">${icon('note', 48)}</div>
-          <img data-cover alt="" hidden>
+          <img data-cover alt="" draggable="false" hidden>
         </div>
         <div class="song">
           <p class="artist" title="${text(track?.artist)}">${text(track?.artist)}</p>
@@ -64,13 +66,14 @@ export function playbackView(state, drive) {
     </section>`;
 }
 
-function row({ title, subtitle, glyph, command, index, value, end, disabled = false }) {
+function row({ title, subtitle, glyph, command, index, value, end, disabled = false, readOnly = false }) {
   return `<div class="row">
     <button type="button" class="row-main" data-action="${command}" ${index != null ? `data-index="${index}"` : ''}
-      ${value != null ? `data-value="${text(value)}"` : ''} data-dial ${disabled ? 'disabled' : ''}>
+      ${value != null ? `data-value="${text(value)}"` : ''} data-dial ${disabled ? 'disabled' : ''}
+      ${readOnly ? 'aria-disabled="true"' : ''}>
       <span class="item-icon">${icon(glyph, 22)}</span>
       <span class="item-copy"><strong>${text(title)}</strong>${subtitle ? `<small>${text(subtitle)}</small>` : ''}</span>
-      ${disabled ? '' : `<span class="row-chevron">${icon('chevron', 18)}</span>`}
+      ${disabled || readOnly ? '' : `<span class="row-chevron">${icon('chevron', 18)}</span>`}
     </button>${end || ''}</div>`;
 }
 
@@ -85,19 +88,41 @@ function note(message, retry = false) {
   return `<div class="empty-view" role="status"><p>${text(message)}</p>${retry ? '<button type="button" class="chip" data-action="retry" data-dial>Try again</button>' : ''}</div>`;
 }
 
+const playlistNames = new Intl.Collator(undefined, { sensitivity: 'base', numeric: true });
+
+export function playlistsView(route, state, order) {
+  let content;
+  if (state.status !== 'ready') {
+    content = note(state.status === 'auth' ? 'Connect Spotify in BridgeThing on your iPhone.' : STATUS[state.status]);
+  } else if (route.loading && (order !== 'source' || !route.items.length)) {
+    content = note('Loading playlists…');
+  } else if (!route.items.length) {
+    content = note(route.error || 'No Spotify playlists found.', true);
+  } else {
+    const cards = route.items.map((item, index) => ({ item, index }));
+    if (order !== 'source') {
+      const direction = order === 'descending' ? -1 : 1;
+      cards.sort((a, b) => direction * playlistNames.compare(a.item.name, b.item.name));
+    }
+    content = `<div class="scroll playlist-strip" aria-label="Spotify playlists">${cards.map(({ item, index }) => `
+      <button type="button" class="playlist-card" data-action="item" data-index="${index}" data-dial title="${text(item.name)}">
+        <span class="playlist-cover" aria-hidden="true">${icon('list', 42)}
+          ${item.artId ? `<img data-playlist-art="${text(item.artId)}" alt="" draggable="false">` : ''}
+        </span>
+        <strong>${text(item.name)}</strong>
+      </button>`).join('')}${route.error ? '<button type="button" class="chip" data-action="retry" data-dial>Retry loading playlists</button>' : ''}</div>`;
+  }
+  return `<section class="page">${heading(route.title, '')}${content}</section>`;
+}
+
 export function listView(route, data, state) {
-  const isRoot = route.type === 'library';
   const isQueue = route.type === 'queue';
   const isSearch = route.type === 'search';
   const isTargets = route.type === 'targets';
   const ready = state.status === 'ready';
-  const extras = isRoot ? action('Search', 'search', 'navigate', { value: 'search', dial: true })
-    : isQueue ? action('Recently played', 'history', 'navigate', { value: 'recent', dial: true })
-    : route.collectionItem ? action('Play ' + route.title, 'play', 'playCollection', { disabled: !ready, dial: true }) : '';
-  const collections = isRoot ? `<nav class="collections" aria-label="Spotify library">
-    ${LIBRARY_COLLECTIONS.map(([node, label]) => `<button type="button" data-action="collection" data-value="${node}"
-      data-dial aria-pressed="${node === route.collection}">${label}</button>`).join('')}
-  </nav>` : '';
+  const inPlaylist = route.collectionItem?.kind === 'playlist';
+  const extras = isQueue ? action('Recently played', 'history', 'navigate', { value: 'recent' })
+    : route.collectionItem ? action('Play ' + route.title, 'play', 'playCollection', { disabled: !ready, dial: !inPlaylist }) : '';
   const form = isSearch && ready ? `<form data-search class="search-form">
     <input type="search" placeholder="Search Spotify" aria-label="Search Spotify" name="query" value="${text(route.query)}" maxlength="120">
     <button class="key" type="submit" aria-label="Search">${icon('search', 22)}</button>
@@ -112,22 +137,20 @@ export function listView(route, data, state) {
   } else if (isSearch && !route.query) {
     list = '';
   } else if (!data.items.length && !data.hasMore) {
-    const selected = LIBRARY_COLLECTIONS.find(([node]) => node === route.collection)?.[1];
-    list = note(isQueue ? 'Queue is empty.' : isSearch ? 'No matches.'
-      : selected ? `Spotify returned no ${selected.toLowerCase()}.` : 'No items.', !isQueue && !isSearch);
+    list = note(isQueue ? 'Queue is empty.' : isSearch ? 'No matches.' : 'No items.', !isQueue && !isSearch);
   } else {
     list = data.items.map((item, index) => {
       const subtitle = item.active ? 'Playing here' : item.artist || item.subtitle || (isSearch ? typeLabel[item.kind] : '');
       const canQueue = !isQueue && !isTargets && ['track', 'podcastEpisode'].includes(item.kind) && state.queueSupported;
-      const end = canQueue ? action('Add ' + item.name + ' to queue', 'plus', 'enqueue', { index, type: 'add', dial: true }) : '';
-      const disabled = (isQueue && !state.queueEditSupported) || (isTargets && item.active);
+      const end = canQueue ? action('Add ' + item.name + ' to queue', 'plus', 'enqueue', { index, type: 'add', dial: !inPlaylist }) : '';
+      const disabled = isTargets && item.active;
       const glyph = isTargets ? (item.active ? 'check' : 'phone')
         : ({ folder: 'folder', playlist: 'list', album: 'album', artist: 'artist' }[item.kind] || 'note');
-      return row({ title: item.name, subtitle, glyph, command: 'item', index, end, disabled });
+      return row({ title: item.name, subtitle, glyph, command: 'item', index, end, disabled, readOnly: isQueue && !state.queueEditSupported });
     }).join('');
     if (data.hasMore) list += `<button type="button" class="chip more" data-action="more" data-dial ${data.loading ? 'disabled' : ''}>${data.loading ? 'Loading…' : data.error ? 'Retry' : 'More'}</button>`;
   }
-  return `<section class="page">${heading(route.title, '', extras)}${form}${collections}<div class="scroll">${list}</div></section>`;
+  return `<section class="page">${heading(route.title, '', extras)}${form}<div class="scroll">${list}</div></section>`;
 }
 
 function setting(label, value, command, arg) {
@@ -140,6 +163,7 @@ export function settingsView(prefs, state, brightness) {
   const value = brightness ? (brightness.mode === 'auto' ? 'Auto' : Math.round(brightness.level * 100) + '%') : 'Unavailable';
   return `<section class="page">${heading('Settings')}<div class="scroll settings-list">
     ${setting('Night Mode', prefs.night ? 'On' : 'Off', 'night')}
+    ${setting('Playlist order', PLAYLIST_ORDERS[prefs.playlistOrder], 'playlistOrder')}
     ${setting('Brightness', value, 'navigate', 'brightness')}
     ${setting('Animations', prefs.motion ? 'On' : 'Reduced', 'motion')}
     ${setting('Clock when paused', { 0: 'Off', 60000: 'After 1 min', 300000: 'After 5 min' }[prefs.clockAfter], 'clock')}

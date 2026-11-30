@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.4.0
+
+- Browse Spotify playlists in a single horizontal row of covers, with Spotify order, A–Z, and Z–A sorting. Open a playlist to scroll and play its tracks in order.
+- Scroll Queue with the dial and use Back to return to Now Playing. The dial controls volume on Now Playing.
+- Swipe left or right on Now Playing to use the next or previous track controls. Toggle the black theme with the moon next to Settings.
+
 ## 0.3.1
 
 - Keep only Settings in the Now Playing header and place Queue after Next Track. Move push-to-talk into Settings.

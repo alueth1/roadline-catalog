@@ -1,6 +1,8 @@
 # Roadline for Spotify Car Thing
 
-Roadline is a music controller for the original Spotify Car Thing. Its 800 × 480 screen has Now Playing, library browsing, search, a queue, four presets, and Driving Mode. The device app uses BridgeThing for Bluetooth and playback commands. Your iPhone or selected Spotify device plays the audio.
+Roadline is a music controller for the original Spotify Car Thing. Its 800 × 480 screen has Now Playing, a playlist browser, a queue, four presets, and Driving Mode. The device app uses BridgeThing for Bluetooth and playback commands. Your iPhone or selected Spotify device plays the audio.
+
+Press the physical Back button on Now Playing to open Library. Turn the dial to browse playlist covers and press to open one. Turn and press again to select a track and play from that playlist. Choose Spotify order, A–Z, or Z–A under **Settings → Playlist order**. The dial scrolls Queue and controls volume on Now Playing. Swipe left on Now Playing for the next track or right to restart or go to the previous track. The moon toggles the black theme.
 
 ## Open the Windows simulator
 
@@ -18,7 +20,7 @@ npm install
 npm run build
 ```
 
-The build packages the device app and BridgeThing SDK in `dist/roadline-0.3.1.zip` and writes a SHA-256 checksum beside it. Spotify sign-in happens through the companion app. Roadline needs no Spotify developer credentials or environment file.
+The build packages the device app and BridgeThing SDK in `dist/roadline-0.4.0.zip` and writes a SHA-256 checksum beside it. Spotify sign-in happens through the companion app. Roadline needs no Spotify developer credentials or environment file.
 
 The simulator and device use the same interface. The simulator uses `web/src/mock.js` for sample playback, and the device uses `web/src/bridge.js` for the BridgeThing connection. The input mapping is in `web/src/input.js`.
 

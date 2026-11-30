@@ -35,7 +35,7 @@ function fixture() {
   const browseRequests = [];
   const folder = { type: 'folder', data: { nodeId: 'playlists', title: 'Playlists' } };
   const playlist = { type: 'item', data: {
-    type: 'playlist', data: { uri: 'spotify:playlist:Saved1', name: 'Saved Playlist' },
+    type: 'playlist', data: { uri: 'spotify:playlist:Saved1', name: 'Saved Playlist', artworkId: 'saved-cover' },
   } };
   const sdk = {
     capabilities: { get: () => ok({ capabilities: caps }), onUpdate: on('caps') },
@@ -44,6 +44,7 @@ function fixture() {
       onTargetsChanged: on('targets'), onErrorEvent: on('playerError'),
       queue: args => Promise.resolve(calls.push(['queue', args])),
       pause: () => Promise.resolve(calls.push(['pause'])),
+      skipPrev: args => Promise.resolve(calls.push(['skipPrev', args])),
       play: args => Promise.resolve(calls.push(['play', args])),
     },
     library: {
@@ -107,14 +108,16 @@ test('persists four presets and rejects invalid saved data', () => {
   const storage = { getItem: () => raw, setItem: (_key, value) => { raw = value; } };
   const prefs = readPreferences(storage);
   const presets = [{ kind: 'music', name: ' Night Drive ', uri: 'spotify:playlist:Example' }, { kind: 'music', name: 'invalid', uri: 'https://example.com' }];
-  assert.equal(savePreferences(storage, { ...prefs, theme: 'mint', motion: false, clockAfter: 60_000, presets }), true);
+  assert.equal(savePreferences(storage, { ...prefs, theme: 'mint', motion: false, clockAfter: 60_000, playlistOrder: 'ascending', presets }), true);
   const loaded = readPreferences(storage);
   assert.equal(loaded.theme, 'mint');
   assert.equal(loaded.motion, false);
   assert.equal(loaded.clockAfter, 60_000);
+  assert.equal(loaded.playlistOrder, 'ascending');
   assert.deepEqual(loaded.presets, [{ ...presets[0], name: 'Night Drive' }, null, null, null]);
   raw = 'corrupt';
   assert.equal(readPreferences(storage).presets[1].page, 'liked');
+  assert.equal(readPreferences(storage).playlistOrder, 'source');
 });
 
 test('escapes metadata in the rendered playback view and disables disconnected controls', () => {
@@ -192,16 +195,19 @@ test('BridgeThing adapter maps browse, favorites page offsets, and commands', as
   const playlists = await bridge.list({ type: 'browse', node: 'playlists' });
   assert.equal(browseRequests.at(-1).nodeId, 'playlists');
   assert.equal(playlists.items[0].uri, 'spotify:playlist:Saved1');
+  assert.equal(playlists.items[0].artId, 'saved-cover');
   const results = await bridge.list({ type: 'search', query: 'Saved' });
   assert.equal(results.items[0].name, 'Saved Playlist');
   const liked = await bridge.list({ type: 'liked', offset: 10 });
   assert.deepEqual(liked.items.map(track => track.uri), ['spotify:track:Track1']);
   assert.equal(liked.nextOffset, 12);
   await bridge.controls('toggle');
+  await bridge.controls('previous');
   await bridge.controls('enqueue', { uri: 'spotify:track:Track1' });
   await bridge.controls('play', { uri: 'spotify:track:Track1', contextUri: playlists.items[0].uri });
   assert.deepEqual(calls, [
     ['pause'],
+    ['skipPrev', { allowSeeking: true }],
     ['queue', { uri: 'spotify:track:Track1', position: { type: 'append' } }],
     ['play', { uri: 'spotify:track:Track1', context: { contextUri: 'spotify:playlist:Saved1' } }],
   ]);

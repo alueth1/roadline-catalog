@@ -20,8 +20,10 @@ const tracks = [
 ];
 const [first, second, third, fourth, fifth, sixth, episode] = tracks;
 const playlists = [
-  { kind: 'playlist', uri: 'spotify:playlist:demo1', name: 'Night Drive', subtitle: '3 tracks', items: [first, second, fourth] },
-  { kind: 'playlist', uri: 'spotify:playlist:demo2', name: 'Focus', subtitle: '3 tracks', items: [third, fifth, sixth] },
+  { kind: 'playlist', uri: 'spotify:playlist:demo1', name: 'Night Drive', artId: 'demo-art-0', items: [first, second, fourth] },
+  { kind: 'playlist', uri: 'spotify:playlist:demo2', name: 'Focus', artId: 'demo-art-1', items: [third, fifth, sixth] },
+  { kind: 'playlist', uri: 'spotify:playlist:demo3', name: 'Back Roads', artId: 'demo-art-2', items: [fourth, first, sixth] },
+  { kind: 'playlist', uri: 'spotify:playlist:demo4', name: 'Blue Hour', artId: 'demo-art-3', items: [fifth, third, second] },
 ];
 const albums = [
   { kind: 'album', uri: 'spotify:album:demo1', name: 'After the Turn', subtitle: 'Northline', items: [first, second] },

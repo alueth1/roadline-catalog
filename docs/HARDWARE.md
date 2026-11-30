@@ -36,8 +36,8 @@ BridgeThing's stable release reviewed was **0.17.1 + image 0.2.6**. On a unit al
 
 | Test | Expected result |
 | --- | --- |
-| Screen and touch | Tap the playback controls, Queue, and Settings. Use Back to open Library. Scroll a library list and swipe across Now Playing artwork. |
-| Dial and Back | The physical Back button switches between Now Playing and Library, including from a library subpage. The dial highlights items in Library and adjusts volume on Now Playing and Queue. Press the dial to select a highlighted library item. |
+| Screen and touch | Tap the moon beside Settings to toggle the black theme. On Now Playing, swipe left for the next track and right to restart or play the previous track. |
+| Dial and Back | The physical Back button opens Library from Now Playing and returns to Now Playing from Library or Queue. Turn the dial to scroll horizontally through playlist covers, vertically through tracks in a playlist or Queue, and to adjust volume on Now Playing. Press the dial to open a playlist or play the highlighted track. After starting a playlist track, skip forward to check that playback stays in the playlist. |
 | Presets | Tap all four buttons. Hold a button to assign a highlighted item or current named context, then restart and confirm it persists. |
 | Locked iPhone and restart | Turn the Car Thing off and back on with the iPhone locked. Repeat with the companion in the background and the car audio connected. |
 | Connection and Spotify session loss | Drop the Bluetooth or network connection briefly. The display should clear live artwork and track data. Restore the connection and confirm the latest track appears. Complete a fresh Spotify sign-in in the companion if needed. |
@@ -51,7 +51,7 @@ BridgeThing's stable release reviewed was **0.17.1 + image 0.2.6**. On a unit al
 | **Use Adapter** screen when connected to a PC | The screen confirms the device is getting power. To check whether it boots normally, use the included USB-A to USB-C cable and original car adapter in a working 12 V outlet while parked. Check Device Manager with the Car Thing connected directly to Windows to verify USB detection. [Spotify power instructions](https://documents.cdn.ifixit.com/JAXvRZkdchKhj3mT.pdf#page=11) |
 | Phone won't pair | Enable Bluetooth, foreground the companion app, and make the Car Thing discoverable. If the bond is stuck, forget it on both devices and pair again. |
 | Stale or missing title | Start a track in Spotify and verify BridgeThing's own player. Roadline reads the same service. |
-| Dial doesn't change volume | Play a song through the iPhone speaker and test the dial on Now Playing or Queue. Then repeat with your car connected. The car may control the volume on its own audio route. |
+| Dial doesn't change volume | Play a song through the iPhone speaker and test the dial on Now Playing. Then repeat with your car connected. The car may control the volume on its own audio route. |
 | Wrong hardware buttons | The current mapping consumes arrows or wheel events, Enter, F1–F4 and common Back keys. The actual events from your device's firmware still need checking. |
 | App installation fails | Check the HTTPS source, cross-origin header, ZIP checksum, and installed BridgeThing version. |
 | Simulator won't load | Open `dist/Roadline-Simulator.html` in Chrome or Edge. If using the development server, keep the terminal running and open the URL it prints. Set `$env:ROADLINE_PORT=4181` before restarting if port 4180 is occupied. |

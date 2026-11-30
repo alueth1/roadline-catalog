@@ -1,4 +1,5 @@
 export const PARKING = 'roadline.parking.v1';
+export const PARKING_SECTIONS = Object.freeze([...'ABCDEFGH']);
 const MAX_AGE_S = 15;
 const MAX_ACCURACY_M = 55;
 
@@ -13,7 +14,7 @@ export function parseParking(value) {
   if (!spot || !Number.isFinite(spot.savedAt) || !Number.isFinite(new Date(spot.savedAt).getTime())) return null;
   const point = validPoint(spot.point) ? { lat: spot.point.lat, lon: spot.point.lon } : null;
   const level = Number.isInteger(spot.level) && spot.level >= -9 && spot.level <= 40 ? spot.level : null;
-  const section = /^[A-H]$/.test(spot.section) ? spot.section : '';
+  const section = PARKING_SECTIONS.includes(spot.section) ? spot.section : '';
   return { savedAt: spot.savedAt, point, level, section };
 }
 

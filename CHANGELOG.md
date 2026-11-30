@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.8.3
+
+- Keep the selected parking section visible and show the saved ramp details in the confirmation.
+- Increase song title, artist, row, and artwork sizes in playlists and Queue.
+
 ## 0.8.2
 
 - Press Preset 4, then press the dial to save parking. Roadline returns to the previous screen after saving.

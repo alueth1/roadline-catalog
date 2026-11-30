@@ -6,6 +6,10 @@ test('reads saved parking from previous versions, including ramp details without
   const spot = { savedAt: 1_750_000_000_000, level: -2, section: 'C', point: null };
   assert.deepEqual(parseParking(JSON.stringify(spot)), spot);
   assert.equal(parkingDetails(spot), 'Level B2 · Section C');
+  const sectionOnly = { ...spot, level: null, section: 'H' };
+  assert.deepEqual(parseParking(JSON.stringify(sectionOnly)), sectionOnly);
+  assert.equal(parkingDetails(sectionOnly), 'Section H');
+  assert.equal(parseParking(JSON.stringify({ ...spot, section: ['C'] })).section, '');
   assert.equal(parseParking('broken'), null);
 });
 

@@ -92,7 +92,7 @@ input:focus-visible {
 .key.save.selected svg { fill: currentColor; }
 button:active:not(:disabled):not(.skip) { transform: translateY(1px); }
 @media (hover: hover) {
-  button:hover:not(:disabled):not(.play):not(.filled):not(.clock):not(.skip):not(.shuffle):not(:where(.playlist-card, .track-list .row-main)) {
+  button:hover:not(:disabled):not(.play):not(.filled):not(.clock):not(.skip):not(.shuffle):not(:where(.playlist-card, .track-list .row-main, .park-panel .chip)) {
     background-color: rgb(255 255 255 / .09);
   }
 }
@@ -244,8 +244,8 @@ main { min-height: 0; min-width: 0; }
 .track-list .row:has(.row-main:is(.dial-focus, :focus-visible)) {
   background-color: rgb(255 255 255 / .12);
 }
-.track-list .row { border-radius: 7px; }
-.track-list .row-main { padding-inline-start: 8px; }
+.track-list .row { min-height: 78px; border-radius: 7px; }
+.track-list .row-main { min-height: 77px; gap: 15px; padding-inline-start: 8px; }
 @media (hover: hover) {
   .playlist-card:hover:not(:is(.dial-focus, :focus-visible)),
   .track-list .row:hover:not(:has(.row-main:is(.dial-focus, :focus-visible))) {
@@ -258,6 +258,9 @@ main { min-height: 0; min-width: 0; }
 .item-copy strong, .item-copy small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .item-copy strong { font-size: 19px; font-weight: 650; }
 .item-copy small { font-size: 14px; margin-top: 2px; color: var(--muted); }
+.track-list .item-icon { width: 60px; height: 60px; }
+.track-list .item-copy strong { font-size: 25px; }
+.track-list .item-copy small { font-size: 18px; }
 .row-chevron { color: var(--muted); display: grid; }
 .row .add { margin-right: 3px; }
 .search-form { display: flex; gap: 8px; margin-bottom: 8px; }
@@ -392,6 +395,9 @@ input[data-brightness] { accent-color: var(--accent); min-height: 40px; }
 .park-stepper .chip { min-width: 58px; }
 .park-options .chip { min-width: 0; padding-inline: 0; }
 .park-options .chip[aria-pressed="true"], .park-panel [data-park-save] { color: #fff; background: #254d79; }
+@media (hover: hover) {
+  .park-panel .chip:hover:not(:disabled):not([aria-pressed="true"]):not([data-park-save]) { background-color: rgb(255 255 255 / .1); }
+}
 .park-panel [data-park-save] { width: 100%; min-height: 76px; font-size: 24px; --focus-fill: rgb(255 255 255 / .24); }
 .park-status { padding-top: 6px; }
 .park-status:empty { display: none; }

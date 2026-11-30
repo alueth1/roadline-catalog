@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#131517">
+    <title>Roadline Simulator</title>
+    <link rel="stylesheet" href="./simulator.css">
+  </head>
+  <body>
+    <main class="bench">
+      <header class="bench-header">
+        <div><h1>Roadline Simulator</h1><p>800 × 480 · Spotify Car Thing</p></div>
+        <span class="mock-tag"><span></span> Simulated playback</span>
+      </header>
+      <div class="bench-body">
+        <div class="display-well" id="display-well">
+          <div class="display-frame" id="display-frame">
+            <iframe id="display" title="Car Thing touchscreen" src="./index.html" width="800" height="480"></iframe>
+          </div>
+        </div>
+        <aside class="bench-panel" aria-label="Simulator controls">
+          <section>
+            <h2>Dial</h2>
+            <div class="dial-keys">
+              <button type="button" data-rotate="-1" aria-label="Turn dial left">↶</button>
+              <button type="button" data-input="press">Press</button>
+              <button type="button" data-rotate="1" aria-label="Turn dial right">↷</button>
+            </div>
+          </section>
+          <section>
+            <h2>Preset buttons</h2>
+            <div class="preset-keys">
+              <button type="button" data-preset="0" aria-label="Hardware preset 1">1</button>
+              <button type="button" data-preset="1" aria-label="Hardware preset 2">2</button>
+              <button type="button" data-preset="2" aria-label="Hardware preset 3">3</button>
+              <button type="button" data-preset="3" aria-label="Hardware preset 4">4</button>
+            </div>
+            <p>Hold to assign the selected item or current playlist.</p>
+          </section>
+          <button type="button" data-input="back" class="nav-back">← Back</button>
+          <section class="scenario">
+            <label for="scenario">Playback scenario</label>
+            <select id="scenario">
+              <option value="ready">Connected</option>
+              <option value="offline">iPhone disconnected</option>
+              <option value="network">Network interrupted</option>
+              <option value="auth">Spotify sign-in needed</option>
+              <option value="connecting">Connecting</option>
+              <option value="long">Long song title</option>
+              <option value="missing">Missing artwork</option>
+              <option value="idle">Nothing playing</option>
+            </select>
+          </section>
+          <p class="keyboard">Keyboard · arrows, Enter, 1–4, Esc</p>
+        </aside>
+      </div>
+    </main>
+    <script type="module" src="./src/simulator.js"></script>
+  </body>
+</html>

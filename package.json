@@ -1,0 +1,17 @@
+{
+  "name": "roadline-car-thing",
+  "version": "0.3.0",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=22" },
+  "scripts": {
+    "dev": "node scripts/serve.mjs",
+    "test": "node --test",
+    "build": "node scripts/build-device.mjs",
+    "build:simulator": "node scripts/build-simulator.mjs"
+  },
+  "devDependencies": {
+    "@bridgething/client": "0.17.0",
+    "esbuild": "0.25.12"
+  }
+}

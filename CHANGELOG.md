@@ -1,0 +1,22 @@
+# Changelog
+
+## 0.3.0
+
+- Put the cover on the left, with artist, track, and album on the right and four transport controls below.
+- Tint Now Playing from the artwork and add an optional black Night Mode.
+- Match BridgeThing's library request and error formats, allow slower responses, and show actionable errors.
+- Add BridgeThing voice capture and display intents through the microphone button.
+
+## 0.2.0
+
+- Simplified Now Playing with larger track text, artwork, and icon controls. Presets are available from the hardware buttons and Settings.
+- Open saved Spotify playlists directly and browse Liked Songs, albums, artists, and podcasts. Open a collection to play an individual track in context.
+- Send dial turns through BridgeThing's relative volume controls even when Spotify does not report a volume percentage.
+
+## 0.1.0
+
+- Added an offline browser simulator with an 800 × 480 display, simulated dial and preset buttons, and connection scenarios.
+- Added Now Playing, library browsing and search, Liked Songs, recent tracks, queue controls, and playback device selection.
+- Added configurable presets, Driving Mode, accent and motion preferences, brightness controls, and a paused-state clock.
+- Added the BridgeThing device adapter and Windows setup and packaging instructions.
+- Physical playback, buttons, microphone, and power-cycle behavior still need a bench test.

@@ -1,0 +1,282 @@
+import assert from 'node:assert/strict';
+import { setTimeout as pause } from 'node:timers/promises';
+import test from 'node:test';
+import { createBridgePlayback, translatePlayback } from '../web/src/bridge.js';
+import { createMockPlayback } from '../web/src/mock.js';
+import { contextPreset, emptyPlayback, position, readPreferences, savePreferences, text } from '../web/src/model.js';
+import { playbackView } from '../web/src/view.js';
+
+const capabilities = {
+  gateway: { address: 'test-iphone', name: 'iPhone' },
+  musicProvider: 'spotify',
+  authority: ['nowPlayingMetadata', 'volume'],
+  available: { playbackTargets: true, voice: true },
+};
+const stateReply = { state: {
+  track: { uri: 'spotify:track:example', title: 'Testing', durationMs: 120_000, artworkId: 'art', liked: false },
+  playback: { state: 'playing', positionMs: 10_000, positionAgeMs: 300, setElapsedTimeAvailable: false },
+  options: { speed: 1.2 },
+  context: { uri: 'spotify:playlist:example', name: 'Test Playlist' },
+  target: { name: 'iPhone', volumePercent: 24 },
+} };
+
+function fixture() {
+  const callbacks = new Map();
+  const calls = [];
+  const on = event => handler => {
+    callbacks.set(event, handler);
+    return () => callbacks.delete(event);
+  };
+  const emit = (event, data) => callbacks.get(event)?.(data);
+  const ok = response => Promise.resolve({ ok: true, response });
+  let caps = capabilities;
+  let libraryAllowed = true;
+  let micMuted = false;
+  const browseRequests = [];
+  const folder = { type: 'folder', data: { nodeId: 'playlists', title: 'Playlists' } };
+  const playlist = { type: 'item', data: {
+    type: 'playlist', data: { uri: 'spotify:playlist:Saved1', name: 'Saved Playlist' },
+  } };
+  const sdk = {
+    capabilities: { get: () => ok({ capabilities: caps }), onUpdate: on('caps') },
+    player: {
+      stateGet: () => ok(stateReply), onSnapshot: on('state'), onQueueChanged: on('queue'),
+      onTargetsChanged: on('targets'), onErrorEvent: on('playerError'),
+      queue: args => Promise.resolve(calls.push(['queue', args])),
+      pause: () => Promise.resolve(calls.push(['pause'])),
+      play: args => Promise.resolve(calls.push(['play', args])),
+    },
+    library: {
+      browse: (args, options) => {
+        browseRequests.push(args);
+        assert.equal(options.timeoutMs, 30_000);
+        assert.ok(Object.hasOwn(args, 'nodeId'));
+        if (!libraryAllowed) return Promise.resolve({ ok: false, kind: 'domain', error: { error: { type: 'unauthorized' } } });
+        return ok({ result: { entries: [args.nodeId === 'playlists' ? playlist : folder], hasMore: false } });
+      },
+      favoritesList: () => ok({ page: { items: [
+        { type: 'album', data: { id: 'Album1', name: 'After the Turn' } },
+        { type: 'track', data: { id: 'Track1', name: 'One Song' } },
+      ], hasMore: true } }),
+      search: args => {
+        assert.equal(args.kinds, null);
+        return ok({ result: { items: [playlist.data], hasMore: false } });
+      },
+      onErrorEvent: on('libraryError'), onFavoriteChanged: on('favorite'),
+    },
+    audio: {
+      onErrorEvent: on('audioError'),
+      volumeUp: () => Promise.resolve(calls.push(['volumeUp'])),
+      volumeDown: () => Promise.resolve(calls.push(['volumeDown'])),
+    },
+    asset: { onReady: on('assetReady'), onCleared: on('assetCleared') },
+    voice: {
+      stateGet: () => ok({ state: { muted: micMuted, capturing: false, phase: 'idle' } }),
+      onActivity: on('voiceActivity'), onIntent: on('voiceIntent'),
+      pushToTalk: async () => { calls.push(['voiceStart']); },
+      release: async () => { calls.push(['voiceRelease']); },
+      cancel: async () => { calls.push(['voiceCancel']); },
+    },
+  };
+  return {
+    sdk, calls, emit, browseRequests,
+    setCaps(value) { caps = value; emit('caps', { capabilities: value }); },
+    allowLibrary(value) { libraryAllowed = value; },
+    setMicMuted(value) { micMuted = value; },
+  };
+}
+
+async function eventually(check) {
+  for (let attempt = 0; attempt < 30; attempt++) {
+    if (check()) return;
+    await pause(12);
+  }
+  assert.ok(check(), 'State did not arrive before the test deadline');
+}
+
+test('advances only live playback and clamps progress to its duration', () => {
+  const state = { ...emptyPlayback('ready'), track: { durationMs: 12_000 }, positionMs: 7000, observedAt: 1000, playing: true };
+  assert.equal(position(state, 3000), 9000);
+  assert.equal(position(state, 8000), 12_000);
+  assert.equal(position({ ...state, playing: false }, 5000), 7000);
+  assert.equal(position({ ...state, status: 'offline' }, 5000), 0);
+});
+
+test('persists four presets and rejects invalid saved data', () => {
+  let raw;
+  const storage = { getItem: () => raw, setItem: (_key, value) => { raw = value; } };
+  const prefs = readPreferences(storage);
+  const presets = [{ kind: 'music', name: ' Night Drive ', uri: 'spotify:playlist:Example' }, { kind: 'music', name: 'invalid', uri: 'https://example.com' }];
+  assert.equal(savePreferences(storage, { ...prefs, theme: 'mint', motion: false, clockAfter: 60_000, presets }), true);
+  const loaded = readPreferences(storage);
+  assert.equal(loaded.theme, 'mint');
+  assert.equal(loaded.motion, false);
+  assert.equal(loaded.clockAfter, 60_000);
+  assert.deepEqual(loaded.presets, [{ ...presets[0], name: 'Night Drive' }, null, null, null]);
+  raw = 'corrupt';
+  assert.equal(readPreferences(storage).presets[1].page, 'liked');
+});
+
+test('escapes metadata in the rendered playback view and disables disconnected controls', () => {
+  const model = { ...emptyPlayback('ready'), track: { name: '<Test> & "song"', canSave: true } };
+  const html = playbackView(model, false);
+  assert.ok(html.includes(text(model.track.name)));
+  assert.ok(!html.includes(model.track.name));
+  const disconnected = playbackView(emptyPlayback('offline'), false);
+  assert.match(disconnected, /iPhone disconnected/);
+  assert.match(disconnected, /aria-label="Play"[^>]*disabled/);
+});
+
+test('simulated transport, save, queue and device selection are functional', async t => {
+  const mock = createMockPlayback();
+  t.after(() => mock.dispose());
+  let latest;
+  mock.subscribe(state => { latest = state; });
+  assert.equal(latest.track.name, 'Soft Focus');
+  assert.equal(latest.playing, true);
+  await mock.controls('toggle');
+  assert.equal(latest.playing, false);
+  await mock.controls('favorite');
+  assert.equal(latest.track.saved, true);
+  assert.ok((await mock.list({ type: 'liked' })).items.some(track => track.name === 'Soft Focus'));
+  const queue = await mock.list({ type: 'queue' });
+  await mock.controls('next');
+  assert.equal(latest.track.uri, queue.items[0].uri);
+  await mock.controls('enqueue', queue.items[0]);
+  assert.equal((await mock.list({ type: 'queue' })).items.at(-1).uri, queue.items[0].uri);
+  await mock.controls('transfer', 'speaker');
+  assert.equal(latest.target.name, 'Living Room');
+});
+
+test('simulated loss hides stale data and reconnects to the active track', async t => {
+  const mock = createMockPlayback();
+  t.after(() => mock.dispose());
+  let latest;
+  mock.subscribe(state => { latest = state; });
+  mock.setScenario('offline');
+  assert.equal(latest.status, 'offline');
+  assert.equal(latest.track, null);
+  await assert.rejects(() => mock.controls('next'), { code: 'noGateway' });
+  mock.setScenario('auth');
+  await assert.rejects(() => mock.list({ type: 'browse' }), { code: 'unauthorized' });
+  mock.setScenario('ready');
+  assert.equal(latest.track.name, 'Soft Focus');
+  mock.setScenario('missing');
+  assert.equal(latest.track.artId, null);
+  mock.setScenario('long');
+  assert.ok(latest.track.name.length > 40);
+});
+
+test('translates playback and uses capabilities for seek and the queue', () => {
+  const state = translatePlayback(stateReply, capabilities, 1000);
+  assert.equal(state.status, 'ready');
+  assert.equal(state.observedAt, 700);
+  assert.equal(state.speed, 1.2);
+  assert.equal(state.seekSupported, false);
+  assert.equal(state.volumeSupported, true);
+  assert.equal(state.queueEditSupported, false);
+  assert.deepEqual(contextPreset(state), { kind: 'music', name: 'Test Playlist', uri: 'spotify:playlist:example' });
+  assert.equal(translatePlayback(stateReply, {}).status, 'offline');
+  assert.equal(translatePlayback(stateReply, { ...capabilities, musicProvider: 'none' }).track, null);
+});
+
+test('BridgeThing adapter maps browse, favorites page offsets, and commands', async t => {
+  const { sdk, calls, setCaps, emit, browseRequests } = fixture();
+  const bridge = createBridgePlayback(sdk, { pollMs: 50 });
+  t.after(() => bridge.dispose());
+  let state;
+  bridge.subscribe(next => { state = next; });
+  await eventually(() => state.status === 'ready');
+  const library = await bridge.list({ type: 'browse' });
+  assert.equal(library.items[0].node, 'playlists');
+  const playlists = await bridge.list({ type: 'browse', node: 'playlists' });
+  assert.equal(browseRequests.at(-1).nodeId, 'playlists');
+  assert.equal(playlists.items[0].uri, 'spotify:playlist:Saved1');
+  const results = await bridge.list({ type: 'search', query: 'Saved' });
+  assert.equal(results.items[0].name, 'Saved Playlist');
+  const liked = await bridge.list({ type: 'liked', offset: 10 });
+  assert.deepEqual(liked.items.map(track => track.uri), ['spotify:track:Track1']);
+  assert.equal(liked.nextOffset, 12);
+  await bridge.controls('toggle');
+  await bridge.controls('enqueue', { uri: 'spotify:track:Track1' });
+  await bridge.controls('play', { uri: 'spotify:track:Track1', contextUri: playlists.items[0].uri });
+  assert.deepEqual(calls, [
+    ['pause'],
+    ['queue', { uri: 'spotify:track:Track1', position: { type: 'append' } }],
+    ['play', { uri: 'spotify:track:Track1', context: { contextUri: 'spotify:playlist:Saved1' } }],
+  ]);
+  setCaps({ ...capabilities, gateway: undefined });
+  emit('state', stateReply);
+  assert.equal(state.status, 'offline');
+  assert.equal(state.track, null);
+  setCaps(capabilities);
+  await eventually(() => state.track?.name === 'Testing');
+});
+
+test('a library sign-in failure leaves current playback available', async t => {
+  const { sdk, allowLibrary } = fixture();
+  const bridge = createBridgePlayback(sdk);
+  t.after(() => bridge.dispose());
+  let state;
+  bridge.subscribe(next => { state = next; });
+  await eventually(() => state.status === 'ready');
+  allowLibrary(false);
+  await assert.rejects(() => bridge.list({ type: 'browse', node: 'playlists' }), { code: 'unauthorized' });
+  assert.equal(state.status, 'ready');
+  assert.equal(state.track.name, 'Testing');
+});
+
+test('forwards dial volume without an iPhone volume percentage or companion volume authority', async t => {
+  const { sdk, calls, setCaps } = fixture();
+  setCaps({ ...capabilities, authority: [] });
+  sdk.player.stateGet = async () => ({
+    ok: true, response: { state: { ...stateReply.state, target: { name: 'iPhone' } } },
+  });
+  const bridge = createBridgePlayback(sdk);
+  t.after(() => bridge.dispose());
+  let state;
+  bridge.subscribe(next => { state = next; });
+  await eventually(() => state.status === 'ready');
+  assert.equal(state.volumeSupported, true);
+  await bridge.controls('volume', 1);
+  await bridge.controls('volume', -1);
+  assert.deepEqual(calls, [['volumeUp'], ['volumeDown']]);
+});
+
+test('a player sign-in failure remains visible while old player events arrive', async t => {
+  const { sdk, allowLibrary, emit } = fixture();
+  const bridge = createBridgePlayback(sdk, { pollMs: 35 });
+  t.after(() => bridge.dispose());
+  let state;
+  bridge.subscribe(next => { state = next; });
+  await eventually(() => state.status === 'ready');
+  allowLibrary(false);
+  emit('playerError', { error: 'unauthorized' });
+  emit('state', stateReply);
+  await pause(75);
+  assert.equal(state.status, 'auth');
+  assert.equal(state.track, null);
+  allowLibrary(true);
+  await eventually(() => state.status === 'ready');
+});
+
+test('uses BridgeThing voice capture and only starts an unmuted microphone', async t => {
+  const { sdk, calls, emit, setMicMuted } = fixture();
+  const bridge = createBridgePlayback(sdk);
+  t.after(() => bridge.dispose());
+  let state;
+  bridge.subscribe(next => { state = next; });
+  await eventually(() => state.voiceSupported);
+  const feedback = [];
+  bridge.listenForVoice(activity => feedback.push(activity.phase), intent => feedback.push(intent.intent));
+  setMicMuted(true);
+  await assert.rejects(() => bridge.voice('start'), { code: 'micMuted' });
+  assert.deepEqual(calls, []);
+  setMicMuted(false);
+  await bridge.voice('start');
+  emit('voiceActivity', { phase: 'listening' });
+  await bridge.voice('release');
+  emit('voiceIntent', { intent: 'showView', slots: { view: 'queue' } });
+  assert.deepEqual(calls, [['voiceStart'], ['voiceRelease']]);
+  assert.deepEqual(feedback, ['listening', 'showView']);
+});

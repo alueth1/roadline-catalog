@@ -1,0 +1,82 @@
+const presetKeys = new Map([
+  ['F1', 0], ['F2', 1], ['F3', 2], ['F4', 3],
+  ['Digit1', 0], ['Digit2', 1], ['Digit3', 2], ['Digit4', 3],
+]);
+const turnKeys = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 };
+const backKeys = ['Escape', 'Backspace', 'BrowserBack', 'GoBack'];
+const HOLD_MS = 700;
+
+export function connectInputs(root, onInput, { device = false } = {}) {
+  const held = new Map();
+  const pressed = new Set();
+  let start;
+
+  function releaseAll() {
+    for (const entry of held.values()) clearTimeout(entry.timer);
+    held.clear();
+    pressed.clear();
+  }
+
+  window.addEventListener('blur', releaseAll);
+  window.addEventListener('keydown', event => {
+    const typing = event.target.closest?.('input, textarea, select, [contenteditable="true"]');
+    if (typing && event.key !== 'Escape') return;
+    const key = event.code || event.key;
+    const preset = presetKeys.get(key);
+    if (preset !== undefined) {
+      event.preventDefault();
+      if (event.repeat || held.has(key) || pressed.has(preset)) return;
+      const entry = { fired: false, preset };
+      entry.timer = setTimeout(() => {
+        entry.fired = true;
+        onInput({ type: 'hold', index: preset });
+      }, HOLD_MS);
+      held.set(key, entry);
+      pressed.add(preset);
+    } else if (turnKeys[event.key]) {
+      event.preventDefault();
+      onInput({ type: 'rotate', direction: turnKeys[event.key] });
+    } else if (backKeys.includes(event.key)) {
+      event.preventDefault();
+      if (!event.repeat) onInput({ type: 'back' });
+    } else if (event.key === 'Enter' && (device || !event.target.closest?.('button, a'))) {
+      event.preventDefault();
+      if (!event.repeat) onInput({ type: 'press' });
+    }
+  });
+  window.addEventListener('keyup', event => {
+    const key = event.code || event.key;
+    const entry = held.get(key);
+    if (!entry) return;
+    event.preventDefault();
+    clearTimeout(entry.timer);
+    held.delete(key);
+    pressed.delete(entry.preset);
+    if (!entry.fired) onInput({ type: 'preset', index: entry.preset });
+  });
+
+  if (device) {
+    root.addEventListener('wheel', event => {
+      const delta = event.deltaY || event.deltaX;
+      if (!delta) return;
+      event.preventDefault();
+      onInput({ type: 'rotate', direction: Math.sign(delta) });
+    }, { passive: false });
+  }
+
+  root.addEventListener('pointerdown', event => {
+    if (!['touch', 'pen'].includes(event.pointerType) || !event.isPrimary) return;
+    if (!event.target.closest('.player') || event.target.closest('button, input')) return;
+    start = { x: event.clientX, y: event.clientY, id: event.pointerId };
+  });
+  root.addEventListener('pointercancel', () => { start = null; });
+  root.addEventListener('pointerup', event => {
+    if (start?.id !== event.pointerId) return;
+    const dx = event.clientX - start.x;
+    const dy = event.clientY - start.y;
+    start = null;
+    if (Math.abs(dx) > 64 && Math.abs(dx) > Math.abs(dy) * 1.5) {
+      onInput({ type: 'swipe', direction: dx < 0 ? 1 : -1 });
+    }
+  });
+}

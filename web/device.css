@@ -24,19 +24,21 @@ button:focus-visible, input:focus-visible, .dial-focus {
   --muted: #c5c2c2;
   --line: rgb(255 255 255 / .11);
   --art-tint: 133 71 50;
+  --screen-gutter: clamp(18px, 4.5vw, 36px);
   position: relative;
   display: grid;
   grid-template-rows: 52px minmax(0, 1fr);
   height: 100vh;
   width: 100vw;
   overflow: hidden;
-  padding-inline: clamp(18px, 4.5vw, 36px);
+  padding-inline: var(--screen-gutter);
   background: #141518;
 }
 
 .screen.now-screen {
   --accent: #fff6e9;
   --muted: rgb(255 255 255 / .78);
+  grid-template-rows: minmax(0, 1fr);
   background: linear-gradient(155deg, rgb(var(--art-tint) / .82), rgb(var(--art-tint) / .31) 90%), #101114;
 }
 
@@ -59,6 +61,13 @@ button:focus-visible, input:focus-visible, .dial-focus {
   justify-content: flex-end;
   align-items: center;
   gap: 14px;
+}
+
+.now-screen .screen-header {
+  position: absolute;
+  inset-block-start: 2px;
+  inset-inline-end: var(--screen-gutter);
+  z-index: 1;
 }
 
 .key {
@@ -95,7 +104,6 @@ main { min-height: 0; min-width: 0; }
   grid-template-columns: auto minmax(0, 1fr);
   align-items: center;
   gap: clamp(14px, 5vw, 40px);
-  padding: 8px 0 22px;
   user-select: none;
 }
 .cover {

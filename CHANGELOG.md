@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.4.1
+
+- Center the Now Playing artwork and track details above the playback controls. Float the dark-mode and Settings buttons in the corner.
+
 ## 0.4.0
 
 - Browse Spotify playlists in a single horizontal row of covers, with Spotify order, A–Z, and Z–A sorting. Open a playlist to scroll and play its tracks in order.

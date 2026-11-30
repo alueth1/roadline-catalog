@@ -60,7 +60,8 @@ export function playbackView(state, drive) {
         ${canSeek ? `<input type="range" min="0" max="${duration}" step="1" value="0" aria-label="Playback position" class="scrub" data-seek>` : ''}
       </div>
       <div class="transport">
-        ${action('Shuffle' + (shuffle ? ' on' : ' off'), 'shuffle', 'shuffle', { selected: shuffle === true, disabled: !state.shuffleSupported, type: 'shuffle' })}
+        ${action(shuffle === null ? 'Shuffle' : 'Shuffle' + (shuffle ? ' on' : ' off'), 'shuffle', 'shuffle',
+          { selected: shuffle ?? undefined, disabled: !state.shuffleSupported, type: 'shuffle' })}
         ${action('Previous track', 'prev', 'previous', { disabled: !ready, type: 'skip' })}
         ${action(playing ? 'Pause' : 'Play', playing ? 'pause' : 'play', 'toggle', { disabled: !ready, type: 'play' })}
         ${action('Next track', 'next', 'next', { disabled: !ready, type: 'skip' })}

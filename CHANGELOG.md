@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.8.4
+
+- Turn Shuffle green when Spotify reports it is on and keep the dot in sync with playback.
+- Apply live track updates and refresh playback on reconnect to recover from stale Now Playing information.
+
 ## 0.8.3
 
 - Keep the selected parking section visible and show the saved ramp details in the confirmation.

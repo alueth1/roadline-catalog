@@ -41,7 +41,7 @@ function fixture() {
   const sdk = {
     capabilities: { get: () => ok({ capabilities: caps }), onUpdate: on('caps') },
     player: {
-      stateGet: () => ok(stateReply), onSnapshot: on('state'), onQueueChanged: on('queue'),
+      stateGet: () => ok(stateReply), onSnapshot: on('state'), onDelta: on('delta'), onQueueChanged: on('queue'),
       onTargetsChanged: on('targets'), onErrorEvent: on('playerError'),
       queue: args => Promise.resolve(calls.push(['queue', args])),
       pause: () => Promise.resolve(calls.push(['pause'])),
@@ -321,6 +321,64 @@ test('translates playback and uses capabilities for seek and the queue', () => {
   assert.deepEqual(contextPreset(state), { kind: 'music', name: 'Test Playlist', uri: 'spotify:playlist:example' });
   assert.equal(translatePlayback(stateReply, {}).status, 'offline');
   assert.equal(translatePlayback(stateReply, { ...capabilities, musicProvider: 'none' }).track, null);
+});
+
+test('tracks shuffle from either reported mode and keeps the last known value across incomplete snapshots', async t => {
+  const { sdk, calls, emit } = fixture();
+  sdk.player.setShuffle = async value => { calls.push(value); };
+  const bridge = createBridgePlayback(sdk);
+  t.after(() => bridge.dispose());
+  let state;
+  bridge.subscribe(next => { state = next; });
+  await eventually(() => state.status === 'ready');
+  emit('delta', { playback: { shuffle: null, shuffleMode: 'songs' } });
+  assert.equal(state.shuffle, true);
+  assert.equal(state.shuffleSupported, true);
+  assert.match(playbackView(state, false), /shuffle selected/);
+  emit('state', stateReply);
+  assert.equal(state.shuffle, true);
+  await bridge.controls('shuffle');
+  assert.deepEqual(calls, [{ on: false }]);
+  emit('delta', { playback: { shuffle: false, shuffleMode: null } });
+  assert.equal(state.shuffle, false);
+  assert.doesNotMatch(playbackView(state, false), /shuffle selected/);
+});
+
+test('a live track change wins against a delayed snapshot and resets stale metadata', async t => {
+  const { sdk, emit, on } = fixture();
+  sdk.on = on('connection');
+  let finishRefresh;
+  let reads = 0;
+  sdk.player.stateGet = () => {
+    if (++reads === 1) return Promise.resolve({ ok: true, response: stateReply });
+    return new Promise(resolve => { finishRefresh = resolve; });
+  };
+  const bridge = createBridgePlayback(sdk);
+  t.after(() => bridge.dispose());
+  let state;
+  bridge.subscribe(next => { state = next; });
+  await eventually(() => state.track?.name === 'Testing');
+  emit('connection', { type: 'open' });
+  await eventually(() => finishRefresh);
+  emit('delta', {
+    mediaItem: { persistentId: 'next-song', title: 'New Song', artist: 'New Artist', artworkId: null },
+    playback: { playing: true },
+  });
+  assert.equal(state.track.name, 'New Song');
+  assert.equal(state.track.uri, null);
+  assert.equal(state.track.artId, null);
+  assert.equal(state.positionMs, 0);
+  finishRefresh({ ok: true, response: stateReply });
+  await pause(0);
+  assert.equal(state.track.name, 'New Song');
+  emit('connection', { type: 'close' });
+  assert.equal(state.track, null);
+  assert.equal(state.status, 'network');
+  sdk.player.stateGet = async () => ({
+    ok: true, response: { state: { ...stateReply.state, track: { title: 'Reconnected' } } },
+  });
+  emit('connection', { type: 'open' });
+  await eventually(() => state.track?.name === 'Reconnected');
 });
 
 test('uses track and album artwork from BridgeThing playlist rows', async t => {

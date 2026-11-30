@@ -1,4 +1,4 @@
-import { clamp, emptyPlayback, fault, isPlaylistUri, makeSignal, validUri } from './model.js';
+import { clamp, emptyPlayback, fault, isPlaylistUri, makeSignal, position, validUri } from './model.js';
 import { isConnectedCall, isIncomingCall, trackCall } from './phone.js';
 
 const PAGE_SIZE = 10;
@@ -181,6 +181,22 @@ function connectPhone(client) {
   };
 }
 
+function shuffleState(playback) {
+  if (playback.shuffleMode === 'off') return false;
+  if (['songs', 'albums'].includes(playback.shuffleMode)) return true;
+  return typeof playback.shuffle === 'boolean' ? playback.shuffle : null;
+}
+
+function reportedFields(update) {
+  return Object.fromEntries(Object.entries(update ?? {}).filter(([, value]) => value != null));
+}
+
+function differentTrack(track, update) {
+  if (update.persistentId && track?.persistentId) return update.persistentId !== track.persistentId;
+  if (update.uri && track?.uri) return update.uri !== track.uri;
+  return Boolean((update.title && update.title !== track?.title) || (update.artist && track?.artist && update.artist !== track.artist));
+}
+
 export function translatePlayback({ state }, capabilities, now = Date.now()) {
   if (!capabilities?.gateway) return emptyPlayback('offline');
   if (capabilities.musicProvider !== 'spotify') return emptyPlayback('auth');
@@ -188,6 +204,7 @@ export function translatePlayback({ state }, capabilities, now = Date.now()) {
   const { playback = {}, track, options, context, target, queue } = state;
   const uri = validUri(track?.uri) ? track.uri : null;
   const kind = uri?.startsWith('spotify:episode:') ? 'podcastEpisode' : 'track';
+  const shuffle = shuffleState(playback);
   return {
     ...emptyPlayback('ready'),
     track: track ? {
@@ -204,12 +221,12 @@ export function translatePlayback({ state }, capabilities, now = Date.now()) {
     positionMs: Math.max(0, playback.positionMs || 0),
     observedAt: now - Math.max(0, playback.positionAgeMs || 0),
     speed: options?.speed > 0 ? options.speed : 1,
-    shuffle: typeof playback.shuffle === 'boolean' ? playback.shuffle : null,
+    shuffle,
     repeat: ['off', 'all', 'one'].includes(playback.repeat) ? playback.repeat : null,
     seekSupported: Boolean(track?.durationMs) && playback.setElapsedTimeAvailable !== false,
     // The daemon routes relative volume through the companion or iAP2 media keys.
     volumeSupported: true,
-    shuffleSupported: typeof playback.shuffle === 'boolean',
+    shuffleSupported: shuffle !== null,
     repeatSupported: ['off', 'all', 'one'].includes(playback.repeat),
     queueSupported: playback.queueListAvail !== false,
     upcomingArt: upcomingArt(queue, track?.artworkId),
@@ -218,7 +235,7 @@ export function translatePlayback({ state }, capabilities, now = Date.now()) {
   };
 }
 
-export function createBridgePlayback(client, { pollMs = 12_000 } = {}) {
+export function createBridgePlayback(client, { pollMs = 5_000 } = {}) {
   const playback = makeSignal(emptyPlayback());
   const phone = connectPhone(client);
   const errors = new Set();
@@ -233,6 +250,8 @@ export function createBridgePlayback(client, { pollMs = 12_000 } = {}) {
   let playerRevision = 0;
   let authenticationRequired = false;
   let inFlight = false;
+  let refreshPending = false;
+  let refreshAt = Infinity;
   let refreshSoon;
   let disposed = false;
   let currentVolume;
@@ -271,13 +290,63 @@ export function createBridgePlayback(client, { pollMs = 12_000 } = {}) {
     playback.publish(playlistName?.name ? { ...state, context: { ...context, name: playlistName.name } } : state);
   }
 
-  function accept(reply) {
+  function accept(reply, receivedAt = Date.now()) {
     if (!capabilities?.gateway || authenticationRequired || disposed) return;
-    if (latest?.reply.state?.target?.id !== reply.state?.target?.id) {
+    const previous = latest?.reply.state;
+    if (previous?.target?.id !== reply.state?.target?.id) {
       currentVolume = lastVolumeRequest = undefined;
+    } else if (previous && reply.state?.playback && shuffleState(reply.state.playback) === null) {
+      const shuffle = shuffleState(previous.playback ?? {});
+      if (shuffle !== null) {
+        reply = { ...reply, state: { ...reply.state, playback: { ...reply.state.playback, shuffle } } };
+      }
     }
-    latest = { reply, receivedAt: Date.now() };
+    latest = { reply, receivedAt };
     publishLatest();
+  }
+
+  function acceptDelta({ mediaItem, playback: changes } = {}) {
+    if (!capabilities?.gateway || authenticationRequired || disposed) return;
+    const trackFields = reportedFields(mediaItem);
+    const { positionMs, playing, shuffle, shuffleMode, playbackSpeed, ...playbackFields } = reportedFields(changes);
+    const shuffleChange = shuffleState({ shuffle, shuffleMode });
+    const state = latest?.reply.state;
+    if (!state) {
+      scheduleRefresh(0);
+      return;
+    }
+    const hasTrackUpdate = Object.entries(trackFields).some(([key, value]) => state.track?.[key] !== value);
+    const changedTrack = hasTrackUpdate && differentTrack(state.track, trackFields);
+    const shuffleUpdated = shuffleChange !== null && (shuffleChange !== shuffleState(state.playback ?? {}) ||
+      (shuffleMode !== undefined && shuffleMode !== state.playback?.shuffleMode));
+    const playerChanged = hasTrackUpdate || shuffleUpdated ||
+      (playing !== undefined && playing !== (state.playback?.state === 'playing')) ||
+      (playbackSpeed > 0 && playbackSpeed !== state.options?.speed) ||
+      Object.entries(playbackFields).some(([key, value]) => state.playback?.[key] !== value);
+    if (!playerChanged && positionMs === undefined) return;
+    const now = Date.now();
+    const nextPlayback = {
+      ...state.playback, ...playbackFields,
+      positionMs: positionMs ?? (changedTrack ? 0 : position(playback.get(), now)),
+      positionAgeMs: 0,
+    };
+    if (playing !== undefined) nextPlayback.state = playing ? 'playing' : 'paused';
+    if (shuffleUpdated) {
+      nextPlayback.shuffle = shuffleChange;
+      nextPlayback.shuffleMode = shuffleMode;
+    }
+    if (playerChanged) playerRevision++;
+    accept({
+      ...latest.reply,
+      state: {
+        ...state,
+        track: hasTrackUpdate ? { ...(changedTrack ? undefined : state.track), ...trackFields } : state.track,
+        playback: nextPlayback,
+        options: playbackSpeed > 0 ? { ...state.options, speed: playbackSpeed } : state.options,
+      },
+    }, now);
+    if (changedTrack || (hasTrackUpdate && !state.track) || shuffleUpdated ||
+      (playbackFields.queueIndex != null && playbackFields.queueIndex !== state.playback?.queueIndex)) scheduleRefresh(300);
   }
 
   function updateCapabilities(next) {
@@ -339,12 +408,23 @@ export function createBridgePlayback(client, { pollMs = 12_000 } = {}) {
       }
     } finally {
       inFlight = false;
+      if (refreshPending) {
+        refreshPending = false;
+        scheduleRefresh(0);
+      }
     }
   }
 
-  function scheduleRefresh(ms = 700) {
+  function scheduleRefresh(ms = 350) {
+    const when = Date.now() + ms;
+    if (disposed || when >= refreshAt) return;
     clearTimeout(refreshSoon);
-    if (!disposed) refreshSoon = setTimeout(refresh, ms);
+    refreshAt = when;
+    refreshSoon = setTimeout(() => {
+      refreshAt = Infinity;
+      if (inFlight) refreshPending = true;
+      else void refresh();
+    }, ms);
   }
 
   function releaseArtwork(id) {
@@ -364,7 +444,8 @@ export function createBridgePlayback(client, { pollMs = 12_000 } = {}) {
         accept(reply);
       }
     }),
-    client.player.onQueueChanged(({ items } = {}) => {
+    client.player.onQueueChanged(({ current: playing, items } = {}) => {
+      if (playing && differentTrack(latest?.reply.state?.track, playing)) scheduleRefresh(150);
       if (items && playback.get().status === 'ready') {
         const current = playback.get();
         playback.publish({ ...current, upcomingArt: upcomingArt(items, current.track?.artId) });
@@ -390,6 +471,19 @@ export function createBridgePlayback(client, { pollMs = 12_000 } = {}) {
     client.asset.onReady(({ id }) => emit('art:' + id)),
     client.asset.onCleared(({ id }) => releaseArtwork(id)),
   );
+  if (client.player.onDelta) unsubs.push(client.player.onDelta(acceptDelta));
+  if (client.on) {
+    unsubs.push(client.on(({ type }) => {
+      if (type === 'open') scheduleRefresh(0);
+      if (type === 'close') {
+        capabilityRevision++;
+        playerRevision++;
+        capabilities = undefined;
+        phone.setGateway(undefined);
+        offline('network');
+      }
+    }));
+  }
   if (client.audio.onVolumeChanged) {
     unsubs.push(client.audio.onVolumeChanged(({ level }) => {
       if (Number.isFinite(level) && level >= 0 && level <= 1) currentVolume = level;

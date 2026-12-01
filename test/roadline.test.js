@@ -339,6 +339,8 @@ test('tracks shuffle from either reported mode and keeps the last known value ac
   assert.equal(state.shuffle, true);
   await bridge.controls('shuffle');
   assert.deepEqual(calls, [{ on: false }]);
+  await bridge.controls('shuffle', true);
+  assert.deepEqual(calls, [{ on: false }, { on: true }]);
   emit('delta', { playback: { shuffle: false, shuffleMode: null } });
   assert.equal(state.shuffle, false);
   assert.doesNotMatch(playbackView(state, false), /shuffle selected/);

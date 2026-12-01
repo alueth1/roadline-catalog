@@ -31,6 +31,8 @@ iframe { display: block; width: 800px; height: 480px; border: 0; transform-origi
 .nav-back { text-align: left; padding-left: 12px !important; }
 .scenario select { width: 100%; }
 .phone-keys { display: grid; gap: 6px; }
+.voice-demo { display: grid; gap: 6px; }
+.voice-demo input { width: 100%; min-height: 44px; padding: 8px; border: 1px solid #48494e; border-radius: 8px; background: #25262b; color: inherit; font: inherit; }
 .bench-panel .keyboard { padding-top: 2px; font-size: 12px; }
 @media (max-width: 790px) {
   .bench-body { grid-template-columns: minmax(0, 1fr); }

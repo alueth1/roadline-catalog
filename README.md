@@ -20,7 +20,21 @@ npm install
 npm run build
 ```
 
-The build packages the device app and BridgeThing SDK in `dist/roadline-0.8.6.zip` and writes a SHA-256 checksum beside it. Spotify sign-in happens through the companion app. Roadline needs no Spotify developer credentials or environment file.
+The build packages the device app and BridgeThing SDK in `dist/roadline-0.9.0.zip` and writes a SHA-256 checksum beside it. Spotify sign-in happens through the companion app. Roadline needs no Spotify developer credentials or environment file.
+
+## Voice control
+
+Set up the voice model in the BridgeThing iPhone app and leave the Car Thing microphone unmuted. With Roadline open, say **“Hey BridgeThing”** and a command. The voice panel shows listening, what BridgeThing heard, and the result. For push-to-talk, use **Roadline Settings → Voice control**, or assign **Voice control** under **Settings → Presets**. Press to start and press again when you finish speaking.
+
+| Action | Example phrases |
+| --- | --- |
+| Playback | “Pause”, “Resume”, “Next track”, “Previous track”, “Restart this song” |
+| Volume and shuffle | “Volume up”, “Volume down”, “Turn shuffle on”, “Turn shuffle off” |
+| Named music | “Play playlist Night Drive”, “Play song Soft Focus by Northline” |
+| Navigation and shortcuts | “Show queue”, “Open library”, “Roadline shortcut two” |
+| Parking | “Save parking”, “Open parking” |
+
+Use **“Roadline shortcut”** for your Roadline presets. BridgeThing can handle **“play preset”** as one of its own presets. Named music depends on the Spotify results BridgeThing can return. Parking saves the current iPhone location, or the selected ramp details when the Parking screen is open. Try the same phrases in the simulator’s **Voice command** field to test Roadline without a microphone.
 
 ## Parking
 

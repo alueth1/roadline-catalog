@@ -63,6 +63,10 @@ export function createMockPlayback() {
   const signal = makeSignal(emptyPlayback());
   const phoneSignal = makeSignal({ calls: [], canAnswerWaiting: false });
   const messageListeners = new Set();
+  const voiceListeners = new Set();
+  let voiceId = 0;
+  let capture;
+  let voiceTimer;
   let demoCall;
   let messageId = 0;
   const covers = new Map();
@@ -88,6 +92,19 @@ export function createMockPlayback() {
   function requireReady() {
     if (status === 'auth') throw fault('unauthorized');
     if (status !== 'ready') throw fault('noGateway');
+  }
+
+  function emitVoice(phase, streamId, more) {
+    for (const listener of voiceListeners) listener({ phase, streamId, ...more });
+  }
+
+  function finishVoice(transcript) {
+    const streamId = capture;
+    capture = undefined;
+    emitVoice('thinking', streamId, { transcript });
+    voiceTimer = setTimeout(() => {
+      emitVoice('failed', streamId, { transcript, intent: 'NO_INTENT', error: { code: 'notDispatchable' } });
+    }, 450);
   }
 
   function showCall(call) {
@@ -122,7 +139,32 @@ export function createMockPlayback() {
     demo: true,
     subscribe: signal.subscribe,
     listenForErrors: () => () => {},
-    dispose: () => clearInterval(timer),
+    dispose() {
+      clearInterval(timer);
+      clearTimeout(voiceTimer);
+    },
+    listenForVoice(listener) {
+      voiceListeners.add(listener);
+      return () => voiceListeners.delete(listener);
+    },
+    simulateVoice(transcript) {
+      clearTimeout(voiceTimer);
+      capture ??= ++voiceId;
+      emitVoice('listening', capture, { reason: 'wakeWord' });
+      finishVoice(transcript);
+    },
+    async voice(command) {
+      clearTimeout(voiceTimer);
+      if (command === 'start') {
+        capture = ++voiceId;
+        emitVoice('listening', capture, { reason: 'pushToTalk' });
+      } else if (command === 'release' && capture != null) {
+        finishVoice('');
+      } else if (capture != null) {
+        emitVoice('idle', capture);
+        capture = undefined;
+      }
+    },
     phone: {
       subscribe: phoneSignal.subscribe,
       listenForError: () => {},
@@ -175,11 +217,18 @@ export function createMockPlayback() {
           if (!playback.track) return select(first, playlists[0]);
           publish({ playing: !playback.playing });
           break;
+        case 'pause':
+          publish({ playing: false });
+          break;
+        case 'resume':
+          if (!playback.track) return select(first, playlists[0]);
+          publish({ playing: true });
+          break;
         case 'next':
           next();
           break;
         case 'previous':
-          if (position(playback) > 3000) return publish({ positionMs: 0 });
+          if (value !== false && position(playback) > 3000) return publish({ positionMs: 0 });
           if (previous[0]) {
             const prior = previous.shift();
             if (playback.track) queued.unshift(playback.track);
@@ -193,7 +242,7 @@ export function createMockPlayback() {
           volume = clamp(volume + value * 2, 0, 100);
           return volume;
         case 'shuffle':
-          publish({ shuffle: !playback.shuffle });
+          publish({ shuffle: value ?? !playback.shuffle });
           break;
         case 'repeat': {
           const mode = { off: 'all', all: 'one', one: 'off' }[playback.repeat];
@@ -243,14 +292,14 @@ export function createMockPlayback() {
         }
       }
     },
-    async list({ type, node, query = '', offset = 0 }) {
+    async list({ type, node, query = '', kind, offset = 0 }) {
       requireReady();
       switch (type) {
         case 'browse':
           return page(node ? collection[node] ?? catalog.find(item => item.uri === node)?.items ?? [] : folders, offset);
         case 'search': {
           const needle = query.toLowerCase();
-          return page(catalog.filter(item => [item.name, item.artist, item.album]
+          return page(catalog.filter(item => (!kind || item.kind === kind) && [item.name, item.artist, item.album]
             .some(value => value?.toLowerCase().includes(needle))), offset);
         }
         case 'liked':

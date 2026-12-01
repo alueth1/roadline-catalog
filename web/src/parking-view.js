@@ -42,7 +42,8 @@ export function createParkingView(initialParking, locate, saveParking, onSaved) 
     draw();
   }
 
-  save.addEventListener('click', async () => {
+  async function submit({ notify = true } = {}) {
+    if (save.disabled) return { saved: false, error: 'parkingBusy' };
     const attempt = opening;
     save.disabled = true;
     for (const button of options) button.disabled = true;
@@ -51,7 +52,7 @@ export function createParkingView(initialParking, locate, saveParking, onSaved) 
       const point = await locate().catch(() => null);
       if (!point && level == null && !section) {
         status.textContent = 'No precise location. Try again or select a ramp level or section.';
-        return;
+        return { saved: false, error: 'parkingNoLocation' };
       }
       const next = { point, level, section, savedAt: Date.now() };
       const outcome = await saveParking(next);
@@ -62,14 +63,17 @@ export function createParkingView(initialParking, locate, saveParking, onSaved) 
         local: 'Saved on the Car Thing. Phone sync is unavailable.',
         saved: point ? 'Parking saved.' : 'Ramp details saved without a GPS pin.',
       }[outcome];
-      if (outcome !== 'failed' && attempt === opening && element.isConnected) {
-        onSaved(status.textContent + (details ? ' ' + details + '.' : ''));
-      }
+      const message = status.textContent + (details ? ' ' + details + '.' : '');
+      if (outcome === 'failed') return { saved: false, error: 'parkingSaveFailed' };
+      if (notify && attempt === opening && element.isConnected) onSaved(message);
+      return { saved: true, message };
     } finally {
       save.disabled = false;
       for (const button of options) button.disabled = false;
     }
-  });
+  }
+
+  save.addEventListener('click', () => void submit());
 
   element.addEventListener('click', event => {
     const { parkStep, parkLevel, parkSection } = event.target.closest('button')?.dataset ?? {};
@@ -81,7 +85,7 @@ export function createParkingView(initialParking, locate, saveParking, onSaved) 
   });
 
   draw();
-  return { element, setParking, open() {
+  return { element, setParking, submit, open() {
     opening++;
     if (save.disabled) return;
     level = null;

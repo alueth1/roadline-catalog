@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.9.0
+
+- Show listening, the recognized phrase, and the result in Roadline’s voice panel.
+- Use voice for playback, shuffle, volume, Spotify search, named music, Roadline shortcuts, and saving parking.
+- Assign push-to-talk to a hardware preset or use it from Roadline’s Settings.
+
 ## 0.8.6
 
 - Show a Now Playing screenshot on the BridgeThing store card and app page.

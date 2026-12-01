@@ -1,4 +1,4 @@
-export const VERSION = '0.8.6';
+export const VERSION = '0.9.0';
 export const STATUS = Object.freeze({
   connecting: 'Connecting',
   offline: 'iPhone disconnected',
@@ -57,7 +57,7 @@ export function isPlaylistUri(uri) {
 function sanitizePreset(preset) {
   if (typeof preset?.name !== 'string' || !preset.name.trim()) return null;
   const name = preset.name.trim().slice(0, 130);
-  if (preset.kind === 'screen' && ['liked', 'queue', 'drive', 'library', 'now', 'parking'].includes(preset.page)) {
+  if (preset.kind === 'screen' && ['liked', 'queue', 'drive', 'library', 'now', 'parking', 'voice'].includes(preset.page)) {
     return { kind: 'screen', name, page: preset.page };
   }
   if (preset.kind === 'music' && validUri(preset.uri)) {
@@ -128,6 +128,14 @@ export function friendlyError(error) {
     unavailable: 'This action is unavailable. Check the BridgeThing connection.',
     unexpectedReply: 'BridgeThing sent an incompatible library reply.',
     libraryUnavailable: 'BridgeThing could not load your Spotify library. Check Spotify in the iPhone app.',
+    voiceMusicNotFound: 'No exact match. Try the full title and artist.',
+    voicePresetEmpty: 'That Roadline preset is empty.',
+    voiceDrivingMode: 'Unavailable in Driving Mode.',
+    voiceDuringCall: 'Finish the call to use Roadline voice commands.',
+    voiceParkingUnavailable: 'Parking is unavailable.',
+    parkingBusy: 'Already saving parking.',
+    parkingNoLocation: 'No precise GPS fix. Try again or choose ramp details.',
+    parkingSaveFailed: 'Could not save parking. Try again.',
     voiceUnavailable: 'Set up Voice in BridgeThing on your iPhone.',
     micMuted: 'The Car Thing microphone is muted.',
     voiceBusy: 'BridgeThing is already listening or processing a command.',

@@ -47,6 +47,11 @@ for (const button of panel.querySelectorAll('[data-preset]')) {
 }
 
 document.getElementById('scenario').addEventListener('change', event => send('scenario', { value: event.target.value }));
+document.getElementById('voice-demo').addEventListener('submit', event => {
+  event.preventDefault();
+  const phrase = String(new FormData(event.currentTarget).get('phrase') ?? '').trim();
+  if (phrase) send('voice', { value: phrase });
+});
 window.addEventListener('keydown', event => {
   if (event.target.matches('button, select, input')) return;
   const directions = { ArrowDown: 1, ArrowRight: 1, ArrowLeft: -1, ArrowUp: -1 };

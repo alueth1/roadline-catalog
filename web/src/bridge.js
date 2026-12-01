@@ -508,7 +508,7 @@ export function createBridgePlayback(client, { pollMs = 5_000 } = {}) {
     return state;
   }
 
-  async function list({ type, node, query, offset = 0 }) {
+  async function list({ type, node, query, kind, offset = 0 }) {
     const state = requireReady();
     const options = { limit: node === 'playlists' ? 50 : PAGE_SIZE, offset };
     const library = client.library;
@@ -521,7 +521,7 @@ export function createBridgePlayback(client, { pollMs = 5_000 } = {}) {
         return listPage(result?.entries, entry => libraryItem(entry?.type === 'item' ? entry.data : entry ?? undefined), offset, result?.hasMore);
       }
       case 'search': {
-        const { result } = await libraryResponse(library.search({ ...options, query, kinds: null }, LIBRARY_REQUEST));
+        const { result } = await libraryResponse(library.search({ ...options, query, kinds: kind ? [kind] : null }, LIBRARY_REQUEST));
         return listPage(result?.items, libraryItem, offset, result?.hasMore);
       }
       case 'liked': {
@@ -554,17 +554,23 @@ export function createBridgePlayback(client, { pollMs = 5_000 } = {}) {
       case 'toggle':
         command = state.playing ? player.pause() : player.resume();
         break;
+      case 'pause':
+        command = player.pause();
+        break;
+      case 'resume':
+        command = player.resume();
+        break;
       case 'next':
         command = player.skipNext();
         break;
       case 'previous':
-        command = player.skipPrev({ allowSeeking: true });
+        command = player.skipPrev({ allowSeeking: value !== false });
         break;
       case 'seek':
         if (state.seekSupported) command = player.seekTo({ positionMs: Math.round(value) });
         break;
       case 'shuffle':
-        if (state.shuffleSupported) command = player.setShuffle({ on: !state.shuffle });
+        if (state.shuffleSupported) command = player.setShuffle({ on: value ?? !state.shuffle });
         break;
       case 'repeat':
         if (state.repeatSupported) {
@@ -671,7 +677,8 @@ export function createBridgePlayback(client, { pollMs = 5_000 } = {}) {
     controls,
     listenForVoice(activity, intent) {
       if (!client.voice) return;
-      unsubs.push(client.voice.onActivity(activity), client.voice.onIntent(intent));
+      unsubs.push(client.voice.onActivity(activity));
+      if (intent) unsubs.push(client.voice.onIntent(intent));
     },
     async voice(command) {
       const voice = client.voice;

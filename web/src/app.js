@@ -1,11 +1,13 @@
 import {
   clamp, contextPreset, durationLabel, emptyPlayback, friendlyError, PLAYLIST_ORDERS, position, presetFrom,
-  readPreferences, savePreferences,
+  fault, readPreferences, savePreferences,
 } from './model.js';
+import { icon } from './icons.js';
 import { connectInputs } from './input.js';
 import { connectPhoneUI } from './phone.js';
 import { createParkingView } from './parking-view.js';
 import { PARKING, parseParking } from './parking.js';
+import { connectVoice, findVoiceMusic } from './voice.js';
 import {
   brightnessView, header, listView, playbackView, playlistsView, presetChoices, presetPickerView, presetsView, settingsView,
 } from './view.js';
@@ -63,7 +65,11 @@ export function startApp(backend, { startingPresets, parkingService } = {}) {
   app.innerHTML = `<div class="screen">
     <header class="screen-header"></header>
     <main></main>
-    <p class="voice-status" role="status" hidden></p>
+    <aside class="voice-panel" aria-label="Voice control" hidden>
+      <span class="voice-icon">${icon('mic', 30)}</span>
+      <div class="voice-copy" role="status"><strong></strong><p hidden></p></div>
+      <button type="button" data-action="voiceDismiss" aria-label="Dismiss voice control">${icon('close', 24)}</button>
+    </aside>
     <div class="toast" role="status"></div>
     <button class="clock" type="button" data-action="wake" aria-label="Dismiss clock" hidden><strong></strong><span></span></button>
     <aside class="message-banner" aria-label="Message notification" hidden></aside>
@@ -73,7 +79,9 @@ export function startApp(backend, { startingPresets, parkingService } = {}) {
   const top = screen.querySelector('header');
   const main = screen.querySelector('main');
   const toast = screen.querySelector('.toast');
-  const voiceStatus = screen.querySelector('.voice-status');
+  const voicePanel = screen.querySelector('.voice-panel');
+  const voiceTitle = voicePanel.querySelector('strong');
+  const voiceTranscript = voicePanel.querySelector('p');
   const clock = screen.querySelector('.clock');
   const phoneUI = connectPhoneUI(screen, backend.phone);
   let storage;
@@ -103,9 +111,8 @@ export function startApp(backend, { startingPresets, parkingService } = {}) {
   let artRequest = 0;
   let lastTrack;
   let warmArtKey;
-  let voicePhase = 'idle';
-  let voiceTimer;
   const view = () => routeHistory.at(-1);
+  const voice = connectVoice(backend, { update: drawVoicePanel, wake: activity, execute: executeVoice });
 
   function saveParking(spot) {
     const value = JSON.stringify(spot);
@@ -138,44 +145,66 @@ export function startApp(backend, { startingPresets, parkingService } = {}) {
 
   function drawVoice() {
     const button = main.querySelector('[data-action="voice"]');
-    const listening = voicePhase === 'listening';
+    const listening = voice.phase === 'listening';
     if (button) {
       button.setAttribute('aria-pressed', String(listening));
       button.querySelector('strong').textContent = listening ? 'Finish speaking' : 'Press to talk';
     }
-    voiceStatus.hidden = voicePhase === 'idle';
-    voiceStatus.textContent = { starting: 'Starting mic…', listening: 'Listening…', thinking: 'Working…' }[voicePhase] || '';
   }
 
-  function setVoicePhase(phase) {
-    clearTimeout(voiceTimer);
-    voicePhase = phase;
+  function drawVoicePanel({ phase, title, transcript }) {
+    voicePanel.hidden = phase === 'idle';
+    voicePanel.dataset.phase = phase;
+    voiceTitle.textContent = title;
+    voiceTranscript.textContent = transcript;
+    voiceTranscript.hidden = !transcript;
     drawVoice();
   }
 
-  async function voiceCommand(command) {
-    try {
-      await backend.voice(command);
-    } catch (error) {
-      setVoicePhase('idle');
-      message(friendlyError(error));
-    }
-  }
-
-  async function toggleVoice() {
-    if (!backend.voice) return message('Voice is available on the Car Thing.');
-    if (voicePhase === 'listening') {
-      setVoicePhase('thinking');
-      voiceTimer = setTimeout(() => setVoicePhase('idle'), 18_000);
-      await voiceCommand('release');
-    } else if (voicePhase === 'idle') {
-      setVoicePhase('starting');
-      voiceTimer = setTimeout(() => {
-        setVoicePhase('idle');
-        void backend.voice('cancel').catch(() => {});
-        message('No voice response from BridgeThing.');
-      }, 10_000);
-      await voiceCommand('start');
+  async function executeVoice(action, current) {
+    if (phoneUI.hasCall()) throw fault('voiceDuringCall');
+    switch (action.type) {
+      case 'search':
+        if (prefs.drive) throw fault('voiceDrivingMode');
+        go('search', { query: action.query });
+        return 'Searching Spotify';
+      case 'screen':
+        if (prefs.drive && !['now', 'parking'].includes(action.screen)) throw fault('voiceDrivingMode');
+        if (action.screen === 'parking' && !parkingView) throw fault('voiceParkingUnavailable');
+        go(action.screen);
+        return titles[action.screen] ?? { parking: 'Parking', presets: 'Presets', settings: 'Settings' }[action.screen];
+      case 'preset': {
+        const preset = prefs.presets[action.index];
+        if (!preset) throw fault('voicePresetEmpty');
+        if (preset.page === 'voice') return 'Voice control';
+        await activatePreset(preset);
+        return preset.kind === 'music' ? 'Playing ' + preset.name : preset.name;
+      }
+      case 'play': {
+        const item = await findVoiceMusic(backend, action, current);
+        if (!current()) return;
+        if (!item) throw fault('voiceMusicNotFound');
+        if (phoneUI.hasCall()) throw fault('voiceDuringCall');
+        await backend.controls('play', item);
+        if (current()) go('now');
+        return 'Playing ' + item.name;
+      }
+      case 'control': {
+        const { command, value } = action;
+        if (command === 'parking') {
+          if (!parkingView) throw fault('voiceParkingUnavailable');
+          go('parking');
+          const route = view();
+          const result = await parkingView.submit({ notify: false });
+          if (!result.saved) throw fault(result.error);
+          if (current() && view() === route) back();
+          return result.message;
+        }
+        const result = await backend.controls(command, command === 'previous' ? false : value);
+        if (command === 'volume') return Number.isFinite(result) ? 'Volume ' + result + '%' : 'Volume adjusted';
+        if (command === 'shuffle') return value ? 'Shuffle on' : 'Shuffle off';
+        return { pause: 'Paused', resume: 'Playing', next: 'Next track', previous: 'Previous track', seek: 'Restarted track' }[command];
+      }
     }
   }
 
@@ -502,6 +531,15 @@ export function startApp(backend, { startingPresets, parkingService } = {}) {
     return contextPreset(state);
   }
 
+  async function activatePreset(preset) {
+    if (preset.kind === 'music') return backend.controls('play', preset);
+    if (preset.page === 'voice') return voice.toggle();
+    if (preset.page === 'parking' && !parkingView) throw fault('voiceParkingUnavailable');
+    if (prefs.drive && preset.page !== 'parking') throw fault('voiceDrivingMode');
+    if (preset.page === 'drive') setDrive();
+    else go(preset.page);
+  }
+
   function usePreset(index, hold = false) {
     if (!Number.isInteger(index) || index < 0 || index > 3) return;
     if (prefs.drive && hold) return;
@@ -510,15 +548,12 @@ export function startApp(backend, { startingPresets, parkingService } = {}) {
       const candidate = selectedCandidate();
       if (candidate) assign(index, candidate);
       else go('presetPicker', { index });
-    } else if (preset?.kind === 'screen') {
-      if (preset.page === 'parking') return go('parking');
-      if (prefs.drive) return;
-      if (preset.page === 'drive') setDrive();
-      else go(preset.page);
-      message('Preset ' + (index + 1) + ' · ' + preset.name);
-    } else if (preset?.kind === 'music') {
-      if (state.status !== 'ready') return message('Reconnect Spotify to use this preset.');
-      void run('play', preset).then(ok => { if (ok) message('Preset ' + (index + 1) + ' · ' + preset.name); });
+    } else if (preset) {
+      if (prefs.drive && preset.kind === 'screen' && !['parking', 'voice'].includes(preset.page)) return;
+      if (preset.kind === 'music' && state.status !== 'ready') return message('Reconnect Spotify to use this preset.');
+      void activatePreset(preset).then(() => {
+        if (!['parking', 'voice'].includes(preset.page)) message('Preset ' + (index + 1) + ' · ' + preset.name);
+      }).catch(error => message(friendlyError(error)));
     } else if (!prefs.drive) {
       go('presetPicker', { index, candidate: selectedCandidate() });
     }
@@ -611,7 +646,8 @@ export function startApp(backend, { startingPresets, parkingService } = {}) {
         updatePrefs({ playlistOrder: orders[(orders.indexOf(prefs.playlistOrder) + 1) % orders.length] });
         break;
       }
-      case 'voice': void toggleVoice(); break;
+      case 'voice': void voice.toggle(); break;
+      case 'voiceDismiss': voice.dismiss(); break;
       case 'motion': updatePrefs({ motion: !prefs.motion }); break;
       case 'clock': updatePrefs({ clockAfter: { 0: 60_000, 60000: 300_000, 300000: 0 }[prefs.clockAfter] }); break;
       case 'presetPicker': go('presetPicker', { index: Number(value), candidate: contextPreset(state) }); break;
@@ -632,8 +668,8 @@ export function startApp(backend, { startingPresets, parkingService } = {}) {
   function input(event) {
     const sleeping = !clock.hidden;
     activity();
-    const parkingPreset = event.type === 'preset' && prefs.presets[event.index]?.page === 'parking';
-    if (phoneUI.handleInput(event) || (sleeping && !parkingPreset)) return;
+    const canWake = event.type === 'preset' && ['parking', 'voice'].includes(prefs.presets[event.index]?.page);
+    if (phoneUI.handleInput(event) || (sleeping && !canWake)) return;
     const route = view();
     switch (event.type) {
       case 'rotate':
@@ -757,30 +793,7 @@ export function startApp(backend, { startingPresets, parkingService } = {}) {
     if (previousStatus !== next.status && next.status === 'ready') void populate(route);
   });
   backend.listenForErrors(error => message(friendlyError(error)));
-  backend.listenForVoice?.(({ phase, error }) => {
-    if (phase === 'listening') {
-      const startedHere = voicePhase === 'starting';
-      activity();
-      setVoicePhase('listening');
-      if (startedHere) voiceTimer = setTimeout(() => void toggleVoice(), 12_000);
-    } else if (phase === 'thinking') {
-      setVoicePhase('thinking');
-      voiceTimer = setTimeout(() => setVoicePhase('idle'), 18_000);
-    } else if (['done', 'idle', 'failed'].includes(phase)) {
-      setVoicePhase('idle');
-      if (phase === 'failed') message(error?.code === 'noCompanion' ? 'Reconnect BridgeThing on your iPhone.' : 'Voice command failed.');
-    }
-  }, ({ intent, slots }) => {
-    if (intent === 'search' && typeof slots?.target === 'string' && slots.target.trim()) {
-      go('search', { query: slots.target.trim().slice(0, 120) });
-    } else if (intent === 'showView') {
-      const page = { nowPlaying: 'now', library: 'library', playlists: 'library', songs: 'liked', queue: 'queue', presets: 'presets' }[slots?.view];
-      if (page) go(page);
-    }
-  });
-  window.addEventListener('pagehide', () => {
-    if (voicePhase === 'listening' || voicePhase === 'starting') void backend.voice?.('cancel').catch(() => {});
-  });
+  window.addEventListener('pagehide', voice.dismiss);
   backend.listen?.(event => {
     if (event === 'art:' + artId && displayedCover?.dataset.artId !== artId) void requestArtwork(true);
     const route = view();

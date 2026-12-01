@@ -21,6 +21,7 @@ export const presetChoices = [
   { kind: 'screen', name: 'Driving Mode', page: 'drive' },
   { kind: 'screen', name: 'Now Playing', page: 'now' },
   PARKING_PRESET,
+  { kind: 'screen', name: 'Voice control', page: 'voice' },
 ];
 
 export function header(route, { drive, night }) {

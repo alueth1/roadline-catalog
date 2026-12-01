@@ -1,11 +1,13 @@
 {
   "id": "019ad7a9-8b6e-71a4-a986-c451d592e8ee",
   "name": "Roadline",
-  "version": "0.8.6",
+  "version": "0.9.0",
   "settings": "settings.html",
   "permissions": ["geo"],
+  "rendersVoiceDisplay": true,
   "overlays": {
     "notifications": false,
-    "call": false
+    "call": false,
+    "voice": false
   }
 }

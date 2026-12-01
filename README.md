@@ -20,7 +20,7 @@ npm install
 npm run build
 ```
 
-The build packages the device app and BridgeThing SDK in `dist/roadline-0.9.0.zip` and writes a SHA-256 checksum beside it. Spotify sign-in happens through the companion app. Roadline needs no Spotify developer credentials or environment file.
+The build packages the device app and BridgeThing SDK in `dist/roadline-0.9.1.zip` and writes a SHA-256 checksum beside it. Spotify sign-in happens through the companion app. Roadline needs no Spotify developer credentials or environment file.
 
 ## Voice control
 
@@ -36,11 +36,15 @@ Set up the voice model in the BridgeThing iPhone app and leave the Car Thing mic
 
 Use **“Roadline shortcut”** for your Roadline presets. BridgeThing can handle **“play preset”** as one of its own presets. Named music depends on the Spotify results BridgeThing can return. Parking saves the current iPhone location, or the selected ramp details when the Parking screen is open. Try the same phrases in the simulator’s **Voice command** field to test Roadline without a microphone.
 
+Press the dial while the voice panel says **Listening** to finish capture without waiting for BridgeThing’s end-of-speech detection. BridgeThing still processes the speech on your iPhone.
+
 ## Parking
 
 On the Car Thing, tap physical **Preset 4** and press the dial to activate **Save Parking**. Select the ramp **Level** and **Section** first if needed. Roadline closes Parking after saving. If you assigned Preset 4 to something else, you can choose **Parking** under **Settings → Presets**. Roadline asks the connected iPhone for a recent GPS fix when you save. Enable **Precise Location** for BridgeThing to save a pin. Ramp details can be saved when GPS is unavailable.
 
 To view the spot, open Roadline's app settings in BridgeThing while connected. Tap **Open in Apple Maps** if there is a saved pin. In the simulator, switch between **GPS available** and **No GPS** to try both parking flows.
+
+For a single press, assign **Save parking** under **Settings → Presets**. The **Parking** shortcut opens the screen so you can enter ramp details first. Roadline syncs a locally saved spot to the iPhone in the background.
 
 ## Queue and dial
 

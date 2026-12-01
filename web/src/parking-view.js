@@ -60,7 +60,6 @@ export function createParkingView(initialParking, locate, saveParking, onSaved) 
       const details = parkingDetails(next);
       status.textContent = {
         failed: 'Could not save parking. Try again.',
-        local: 'Saved on the Car Thing. Phone sync is unavailable.',
         saved: point ? 'Parking saved.' : 'Ramp details saved without a GPS pin.',
       }[outcome];
       const message = status.textContent + (details ? ' ' + details + '.' : '');

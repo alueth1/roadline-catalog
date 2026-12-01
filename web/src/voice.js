@@ -19,8 +19,8 @@ const commands = [
   [/^(?:volume down|turn (?:the )?volume down|turn down (?:the )?volume|quieter)$/i, 'volume', -1],
   [/^(?:(?:turn )?shuffle on|turn on shuffle|enable shuffle)$/i, 'shuffle', true],
   [/^(?:(?:turn )?shuffle off|turn off shuffle|disable shuffle)$/i, 'shuffle', false],
-  [/^(?:save (?:my )?parking(?: spot)?|save where i parked|mark (?:my )?parking spot)$/i, 'parking'],
 ];
+const parkingPhrase = /^(?:save|mark|remember) (?:(?:my|the|this) )?(?:parking(?: (?:spot|location))?|where i parked)$/i;
 const retryable = new Set(['notDispatchable', 'unsupported', 'badSlots', 'playbackFailed']);
 
 function spokenText(value) {
@@ -28,14 +28,19 @@ function spokenText(value) {
 }
 
 export function voiceAction({ phase, target, intent, slots, transcript, error }) {
+  if (phase !== 'done' && phase !== 'failed') return null;
+  if (['staleTurn', 'noCompanion'].includes(error?.code)) return null;
+  const words = spokenText(transcript).replace(/^(?:(?:hey )?bridge[ -]?thing[, ]+)?(?:(?:please|can you|could you) )*/i, '')
+    .replace(/(?:,? please)?[.!?]*$/i, '').trim();
+  // Parking belongs to Roadline even when BridgeThing reports a generic outcome.
+  if (parkingPhrase.test(words) || /^search(?: for)? save parking$/i.test(words)) {
+    return { type: 'control', command: 'parking', value: undefined };
+  }
   // The daemon sends its terminal activity after dispatching. Replaying a successful
   // native command would skip twice or change volume twice.
   if (phase === 'done' && target !== 'display') return null;
-  if (phase === 'failed' && !retryable.has(error?.code)) return null;
-  if (phase !== 'done' && phase !== 'failed') return null;
+  if (phase === 'failed' && error?.code && !retryable.has(error.code)) return null;
 
-  const words = spokenText(transcript).replace(/^(?:hey bridge[ -]?thing[, ]+)?(?:please )?/i, '')
-    .replace(/(?:,? please)?[.!?]*$/i, '').trim();
   const preset = words.match(/^(?:(?:open|use|play|go to) )?(?:roadline )?(?:shortcut|preset)(?: (?:number|slot))? ([1-4]|one|two|three|four)$/i);
   if (preset) {
     const index = /^\d$/.test(preset[1]) ? Number(preset[1]) - 1 : presetNumbers.indexOf(preset[1].toLowerCase());
@@ -211,16 +216,17 @@ export function connectVoice(backend, { update, wake, execute }) {
     if (event.error?.code === 'staleTurn') return;
     remember(id ?? streamId);
     streamId = undefined;
-    if (next === 'done' && !event.intent && !event.transcript) {
+    if (next === 'done' && !event.intent && !event.transcript && !transcript) {
       if (['listening', 'thinking'].includes(phase)) dismiss();
       return;
     }
     transcript = spokenText(event.transcript) || transcript;
     const action = voiceAction({ ...event, transcript });
-    if (!action) {
-      set(next, next === 'done' ? nativeFeedback(event) : voiceError(event), next === 'done' ? 2600 : 5200);
-      return;
-    }
+    if (action) return run(action);
+    set(next, next === 'done' ? nativeFeedback(event) : voiceError(event), next === 'done' ? 2600 : 5200);
+  }
+
+  async function run(action) {
     const request = ++revision;
     const current = () => request === revision;
     set('executing', 'Working…');
@@ -232,6 +238,18 @@ export function connectVoice(backend, { update, wake, execute }) {
     }
   }
 
-  backend.listenForVoice?.(event => void onActivity(event));
+  function onDisplayIntent({ intent, slots, transcript: heard }) {
+    if (!['listening', 'thinking'].includes(phase)) return;
+    const displayIntent = { search: 'SEARCH', showView: 'SHOW_VIEW' }[intent];
+    if (!displayIntent) return;
+    const action = voiceAction({ phase: 'done', target: 'display', intent: displayIntent, slots, transcript: heard });
+    if (!action) return;
+    transcript = spokenText(heard) || transcript;
+    remember(streamId);
+    streamId = undefined;
+    void run(action);
+  }
+
+  backend.listenForVoice?.(event => void onActivity(event), onDisplayIntent);
   return { get phase() { return phase; }, toggle, dismiss };
 }

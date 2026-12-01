@@ -125,6 +125,8 @@ main { min-height: 0; min-width: 0; }
 .song { min-width: 0; }
 .song h1, .page h1 { margin: 0; letter-spacing: -.043em; font-weight: 720; }
 .song h1 {
+  /* Optically align the heavier title glyphs with the metadata. */
+  margin-inline-start: -.016em;
   line-height: 1.08;
   font-size: clamp(32px, 8vw, 64px);
   overflow: hidden;

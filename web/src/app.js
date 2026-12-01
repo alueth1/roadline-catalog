@@ -123,17 +123,27 @@ export function startApp(backend, { startingPresets, parkingService } = {}) {
     } catch { /* The BridgeThing document can save it independently. */ }
     if (savedLocally) parking = spot;
     if (!parkingService.save) return Promise.resolve(savedLocally ? 'saved' : 'failed');
-    const write = parkingWrites.then(() => parkingService.save(spot));
-    parkingWrites = write.catch(() => {});
-    return write.then(() => {
+    const write = parkingWrites.then(() => parkingService.save(spot)).then(() => {
       if (!parking || spot.savedAt >= parking.savedAt) parking = spot;
       return 'saved';
-    }, () => savedLocally ? 'local' : 'failed');
+    });
+    parkingWrites = write.catch(() => {});
+    return savedLocally ? Promise.resolve('saved') : write.catch(() => 'failed');
   }
 
   function parkingSaved(confirmation) {
     back();
     message(confirmation);
+  }
+
+  async function saveParkingNow(current = () => true) {
+    if (!parkingView) throw fault('voiceParkingUnavailable');
+    go('parking');
+    const route = view();
+    const result = await parkingView.submit({ notify: false });
+    if (!result.saved) throw fault(result.error);
+    if (current() && view() === route) back();
+    return result.message;
   }
 
   function message(value) {
@@ -177,6 +187,7 @@ export function startApp(backend, { startingPresets, parkingService } = {}) {
         const preset = prefs.presets[action.index];
         if (!preset) throw fault('voicePresetEmpty');
         if (preset.page === 'voice') return 'Voice control';
+        if (preset.page === 'parkSave') return saveParkingNow(current);
         await activatePreset(preset);
         return preset.kind === 'music' ? 'Playing ' + preset.name : preset.name;
       }
@@ -191,15 +202,7 @@ export function startApp(backend, { startingPresets, parkingService } = {}) {
       }
       case 'control': {
         const { command, value } = action;
-        if (command === 'parking') {
-          if (!parkingView) throw fault('voiceParkingUnavailable');
-          go('parking');
-          const route = view();
-          const result = await parkingView.submit({ notify: false });
-          if (!result.saved) throw fault(result.error);
-          if (current() && view() === route) back();
-          return result.message;
-        }
+        if (command === 'parking') return saveParkingNow(current);
         const result = await backend.controls(command, command === 'previous' ? false : value);
         if (command === 'volume') return Number.isFinite(result) ? 'Volume ' + result + '%' : 'Volume adjusted';
         if (command === 'shuffle') return value ? 'Shuffle on' : 'Shuffle off';
@@ -534,6 +537,7 @@ export function startApp(backend, { startingPresets, parkingService } = {}) {
   async function activatePreset(preset) {
     if (preset.kind === 'music') return backend.controls('play', preset);
     if (preset.page === 'voice') return voice.toggle();
+    if (preset.page === 'parkSave') return saveParkingNow();
     if (preset.page === 'parking' && !parkingView) throw fault('voiceParkingUnavailable');
     if (prefs.drive && preset.page !== 'parking') throw fault('voiceDrivingMode');
     if (preset.page === 'drive') setDrive();
@@ -549,10 +553,11 @@ export function startApp(backend, { startingPresets, parkingService } = {}) {
       if (candidate) assign(index, candidate);
       else go('presetPicker', { index });
     } else if (preset) {
-      if (prefs.drive && preset.kind === 'screen' && !['parking', 'voice'].includes(preset.page)) return;
+      if (prefs.drive && preset.kind === 'screen' && !['parking', 'parkSave', 'voice'].includes(preset.page)) return;
       if (preset.kind === 'music' && state.status !== 'ready') return message('Reconnect Spotify to use this preset.');
-      void activatePreset(preset).then(() => {
-        if (!['parking', 'voice'].includes(preset.page)) message('Preset ' + (index + 1) + ' · ' + preset.name);
+      void activatePreset(preset).then(result => {
+        if (preset.page === 'parkSave') message(result);
+        else if (!['parking', 'voice'].includes(preset.page)) message('Preset ' + (index + 1) + ' · ' + preset.name);
       }).catch(error => message(friendlyError(error)));
     } else if (!prefs.drive) {
       go('presetPicker', { index, candidate: selectedCandidate() });
@@ -668,7 +673,7 @@ export function startApp(backend, { startingPresets, parkingService } = {}) {
   function input(event) {
     const sleeping = !clock.hidden;
     activity();
-    const canWake = event.type === 'preset' && ['parking', 'voice'].includes(prefs.presets[event.index]?.page);
+    const canWake = event.type === 'preset' && ['parking', 'parkSave', 'voice'].includes(prefs.presets[event.index]?.page);
     if (phoneUI.handleInput(event) || (sleeping && !canWake)) return;
     const route = view();
     switch (event.type) {
@@ -694,7 +699,8 @@ export function startApp(backend, { startingPresets, parkingService } = {}) {
         }
         break;
       case 'press':
-        if (route.type === 'now') void run('toggle');
+        if (voice.phase === 'listening') void voice.toggle();
+        else if (route.type === 'now') void run('toggle');
         else {
           const items = dialItems();
           (items[route.dialIndex] ?? items[0])?.click();

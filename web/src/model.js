@@ -1,4 +1,4 @@
-export const VERSION = '0.9.0';
+export const VERSION = '0.9.1';
 export const STATUS = Object.freeze({
   connecting: 'Connecting',
   offline: 'iPhone disconnected',
@@ -57,7 +57,7 @@ export function isPlaylistUri(uri) {
 function sanitizePreset(preset) {
   if (typeof preset?.name !== 'string' || !preset.name.trim()) return null;
   const name = preset.name.trim().slice(0, 130);
-  if (preset.kind === 'screen' && ['liked', 'queue', 'drive', 'library', 'now', 'parking', 'voice'].includes(preset.page)) {
+  if (preset.kind === 'screen' && ['liked', 'queue', 'drive', 'library', 'now', 'parking', 'parkSave', 'voice'].includes(preset.page)) {
     return { kind: 'screen', name, page: preset.page };
   }
   if (preset.kind === 'music' && validUri(preset.uri)) {

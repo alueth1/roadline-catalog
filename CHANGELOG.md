@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.9.1
+
+- Redraw the Settings gear and optically align the Now Playing title with the playlist or album and artist.
+- Press the dial to finish voice capture immediately. Handle BridgeThing’s display intents as they arrive.
+- Recognize more parking phrases and add an assignable one-press Save parking preset. Sync saved spots to the iPhone in the background.
+
 ## 0.9.0
 
 - Show listening, the recognized phrase, and the result in Roadline’s voice panel.

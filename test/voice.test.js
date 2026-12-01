@@ -42,6 +42,37 @@ test('voice music lookup prefers saved playlists and requires the stated song an
   assert.equal(await findVoiceMusic(backend, { kind: 'track', name: 'Soft Focus', artist: 'Juniper Hours' }, () => true), null);
 });
 
+test('an explicit parking request survives a generic BridgeThing outcome', () => {
+  const parking = { type: 'control', command: 'parking', value: undefined };
+  assert.deepEqual(voiceAction({ phase: 'done', target: 'device', transcript: 'Could you save my parking location?' }), parking);
+  assert.deepEqual(voiceAction({ phase: 'failed', error: { code: 'internal' }, transcript: 'Remember where I parked.' }), parking);
+  assert.deepEqual(voiceAction({ phase: 'failed', transcript: 'Save my parking spot.' }), parking);
+  assert.equal(voiceAction({ phase: 'failed', error: { code: 'staleTurn' }, transcript: 'Save parking' }), null);
+});
+
+test('a display intent can start parking before the final activity and saves once', async t => {
+  let activity;
+  let intent;
+  const actions = [];
+  const commands = [];
+  const voice = connectVoice({
+    listenForVoice(onActivity, onIntent) { activity = onActivity; intent = onIntent; },
+    async voice(command) { commands.push(command); },
+  }, {
+    update() {}, wake() {},
+    async execute(action) { actions.push(action); return 'Parking saved.'; },
+  });
+  t.after(voice.dismiss);
+  activity({ phase: 'listening', streamId: 'park', reason: 'wakeWord' });
+  await voice.toggle();
+  assert.deepEqual(commands, ['release']);
+  intent({ intent: 'search', transcript: 'Search for save parking' });
+  assert.equal(actions.length, 1);
+  activity({ phase: 'done', streamId: 'park', target: 'display', intent: 'SEARCH', transcript: 'Search for save parking' });
+  await Promise.resolve();
+  assert.deepEqual(actions.map(action => action.command), ['parking']);
+});
+
 test('the voice panel executes a failed command once and leaves successful native playback alone', async t => {
   let emit;
   const results = [];

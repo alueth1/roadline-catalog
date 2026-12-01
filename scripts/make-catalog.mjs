@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import { copyFile, readFile, writeFile } from 'node:fs/promises';
+import { basename } from 'node:path';
 
 const base = new URL(process.argv[2] || 'https://invalid.invalid/');
 if (!process.argv[2] || base.protocol !== 'https:' || base.hostname.endsWith('.invalid') ||
@@ -15,8 +16,9 @@ if (source.protocol !== 'https:' || source.username || source.password) {
 
 const manifest = JSON.parse(await readFile(new URL('../manifest.json', import.meta.url), 'utf8'));
 const listing = JSON.parse(await readFile(new URL('../catalog.json', import.meta.url), 'utf8'));
-const description = listing.apps.find(app => app.id === manifest.id)?.description;
-if (!description) throw new Error('Add a store description to catalog.json.');
+const appListing = listing.apps.find(app => app.id === manifest.id);
+if (!appListing?.description) throw new Error('Add a store description to catalog.json.');
+const screenshotFiles = (appListing.screenshots ?? []).map(url => basename(new URL(url).pathname));
 const releaseNotes = await readFile(new URL('../CHANGELOG.md', import.meta.url), 'utf8');
 const notesByVersion = new Map(releaseNotes.split(/^## /m).slice(1).map(section => {
   const [version, ...lines] = section.split(/\r?\n/);
@@ -24,9 +26,6 @@ const notesByVersion = new Map(releaseNotes.split(/^## /m).slice(1).map(section 
 }));
 const latestNotes = notesByVersion.get(manifest.version);
 if (!latestNotes) throw new Error('Add release notes to CHANGELOG.md for version ' + manifest.version + '.');
-const olderNotes = [...notesByVersion.entries()].slice([...notesByVersion.keys()].indexOf(manifest.version) + 1);
-const history = olderNotes.map(([version, notes]) => version + ' — ' + notes.replace(/^-\s*/, '').split('\n', 1)[0]);
-const changelog = history.length ? [latestNotes, 'Version history', history.join('\n')].join('\n\n') : latestNotes;
 const dist = new URL('../dist/', import.meta.url);
 const filename = 'roadline-' + manifest.version + '.zip';
 const zip = await readFile(new URL(filename, dist));
@@ -45,9 +44,10 @@ const catalog = {
   apps: [{
     id: manifest.id,
     name: manifest.name,
-    description,
+    description: appListing.description,
     author: 'Roadline',
     icon,
+    screenshots: screenshotFiles.map(filename => new URL(filename, base).href),
     categories: ['music'],
     homepage: source.href,
     source: source.href,
@@ -61,11 +61,14 @@ const catalog = {
       },
       permissions: manifest.permissions ?? [],
       min_libbridgething_version: '0.17.0',
-      changelog,
+      changelog: latestNotes,
     }],
   }],
   recommended_sources: [],
 };
 await copyFile(new URL('../web/' + iconFilename, import.meta.url), new URL(iconFilename, dist));
+for (const filename of screenshotFiles) {
+  await copyFile(new URL('../' + filename, import.meta.url), new URL(filename, dist));
+}
 await writeFile(new URL('catalog.json', dist), JSON.stringify(catalog, null, 2) + '\n');
 console.log('Catalog created. Source URL after hosting: ' + new URL('catalog.json', base).href);

@@ -1,11 +1,13 @@
 import { createHash } from 'node:crypto';
 import { copyFile, mkdir, readFile, readdir, writeFile } from 'node:fs/promises';
+import { basename } from 'node:path';
 
 const root = new URL('../', import.meta.url);
 const dist = new URL('dist/', root);
 const pages = new URL('pages/', dist);
 const catalog = JSON.parse(await readFile(new URL('catalog.json', dist), 'utf8'));
-const release = catalog.apps[0].versions[0];
+const app = catalog.apps[0];
+const release = app.versions[0];
 const bundle = `roadline-${release.version}.zip`;
 const hash = bytes => createHash('sha256').update(bytes).digest('hex');
 
@@ -36,4 +38,8 @@ if (existingFiles.some(file => file.isFile() && file.name === bundle)) {
 }
 
 await copyFile(new URL('roadline-icon.svg', dist), new URL('roadline-icon.svg', pages));
+for (const url of app.screenshots ?? []) {
+  const filename = basename(new URL(url).pathname);
+  await copyFile(new URL(filename, dist), new URL(filename, pages));
+}
 await writeFile(new URL('catalog.json', pages), JSON.stringify(catalog, null, 2) + '\n');

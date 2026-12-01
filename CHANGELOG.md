@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.8.6
+
+- Show a Now Playing screenshot on the BridgeThing store card and app page.
+- Show only this release’s notes in BridgeThing. The full changelog is available in the Roadline repository.
+
 ## 0.8.5
 
 - Clear touchscreen button focus after tapping so pressing the dial does not highlight that button.
